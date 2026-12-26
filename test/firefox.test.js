@@ -20,7 +20,7 @@ test('Gecko keeps the same capture UI and commands, with an event page instead o
 
 test('Gecko keeps HTTPS access optional and limits network and images', () => {
   const m = extensionManifest('firefox');
-  assert.deepEqual(m.optional_permissions,['tabs']);
+  assert.deepEqual(m.optional_permissions,['bookmarks','tabs']);
   assert.deepEqual(m.optional_host_permissions,['https://*/*']);
   assert.equal(m.host_permissions,undefined);
   assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions.required,['none']);

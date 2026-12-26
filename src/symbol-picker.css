@@ -1,0 +1,31 @@
+button.symbol-trigger,.symbols button{border:0;background:transparent;color:inherit;cursor:pointer;border-radius:7px;font:inherit;padding:6px}
+button.symbol-trigger:hover,.symbols button:hover,.symbols button[aria-pressed=true]{background:var(--subtle)}
+.symbols{display:grid;gap:14px}
+.symbols svg{width:18px;height:18px;flex:none}
+.symbols>label,.symbols .symbol-reset,.symbol-tabs{display:flex;align-items:center;gap:8px}
+.symbols>label{border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.symbols>label:focus-within{outline:2px solid currentColor}
+.symbols input[type=search]{background:none;color:inherit;flex:1;min-width:0;border:0;outline:none;height:38px}
+.symbol-tabs{flex-wrap:wrap;font-size:13px}
+.symbol-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));grid-auto-rows:auto;gap:5px;min-height:130px;align-content:start}
+.symbol-grid button[aria-pressed=true]{outline:2px solid currentColor}
+.symbols fieldset{border:0;display:flex;padding:0;margin:0;gap:5px;flex-wrap:wrap}
+.symbols legend{font-size:13px;margin-bottom:8px}
+.symbols fieldset label{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:7px}
+.symbols fieldset input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0}
+.symbols fieldset span{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;color:#191922;pointer-events:none}
+.symbols fieldset input:not(:checked)+span svg{visibility:hidden}
+.symbols fieldset label:has(:focus-visible),.symbols fieldset label:has(:checked){outline:1px solid currentColor}
+.symbols .symbol-reset{justify-self:start;font-size:13px}
+
+.symbols .tone-0{background:#98a2b3}
+.symbols .tone-1{background:#b191f2}
+.symbols .tone-2{background:#70b4ff}
+.symbols .tone-3{background:#49cfc0}
+.symbols .tone-4{background:#75db9c}
+.symbols .tone-5{background:#f9d261}
+.symbols .tone-6{background:#ff9853}
+.symbols .tone-7{background:#ff93be}
+.symbol-grid small{grid-column:1/-1;color:var(--muted);padding:4px}
+.symbol-grid button{min-height:38px;display:grid;place-items:center}
+.symbol-grid button[aria-pressed=true]{background:var(--subtle);color:var(--ink)}

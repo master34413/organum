@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://addons.mozilla.org/firefox/addon/7787aee87d084975832d/"><img src="media/firefox.png" width="222" alt="Add to Firefox"></a>
-  <a href="https://github.com/master34413/organum/releases/download/v1.20.0/organum-extension-1.20.0.zip"><img src="media/chrome.png" width="222" alt="Download Chrome ZIP"></a>
+  <a href="https://chromewebstore.google.com/detail/organum-%E2%80%94-new-tab-tab-man/bbodkciibchdagaiomlfleeniodbldjj"><strong>Add to Chrome</strong></a>
 </p>
 
 <p align="center"><a href="#installation">Installation</a> · <a href="#quick-save">Quick save</a> · <a href="#privacy">Privacy</a> · <a href="https://getorganum.vercel.app/">Website</a> · <a href="README.es.md">Español</a></p>
@@ -38,7 +38,18 @@ Press **Alt + Shift + O** on a web page, type part of a collection name and sele
 | --- | --- |
 | Firefox for desktop | Install the signed extension from Firefox Add-ons. |
 | Zen | Install from Firefox Add-ons. If Zen keeps its own new tab, open the library from the Organum toolbar popup. |
-| Chrome, Helium, Brave | [Manual ZIP installation](https://github.com/master34413/organum/releases/latest). Extract the ZIP and load the folder as an unpacked extension. |
+| Chrome, Helium, Brave | [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/organum-%E2%80%94-new-tab-tab-man/bbodkciibchdagaiomlfleeniodbldjj) for automatic updates. |
+
+### Switching from the GitHub ZIP
+
+**Export your library before removing the old extension.** Chrome may treat the store version as a separate installation.
+
+1. In your current installation, choose **Local library → Export JSON → Entire library**. Keep the file private.
+2. Disable the unpacked extension and keep its folder. Install Organum from the Chrome Web Store.
+3. Choose **Import JSON backup** during setup or **Local library → Import JSON**. Select the entire file and review the import.
+4. Check your collections, links, tags and pinned items before removing the old installation. You may need to set your theme and language again.
+
+For browser bookmarks, use **Import bookmarks** instead. Choose folders from your current profile or select an HTML file exported from another browser.
 
 
 ## What you can do

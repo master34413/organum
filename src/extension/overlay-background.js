@@ -123,7 +123,13 @@ async function finish(session) {
   await frameReply(session,{result:session.result});
 }
 async function save(session,fields) {
-  if(session.result){await finish(session);return {result:session.result};}
+  if(session.result && session.command?.create && fields.afterSave===session.result.id){
+    delete session.result;delete session.command;delete session.requestId;
+  }
+  if(session.result){
+    if(!session.command?.create)await finish(session);
+    return {result:session.result};
+  }
   const url=session.source.url || quickUrl(fields.url);
   if(!url)throw Object.assign(new Error(tr('Escribe una dirección web válida, como ejemplo.com.')),{display:true});
   if(!session.command) {
@@ -148,14 +154,14 @@ async function save(session,fields) {
   }
   // Successful storage must remain successful even when a preference or UI update fails.
   await put(session).catch(()=>{});
-  void recordCollection(session.result.organizationId,session.result.collectionId,{privateContext:session.source.incognito});
+  await recordCollection(session.result.organizationId,session.result.collectionId,{privateContext:session.source.incognito}).catch(()=>{});
   if(!session.source.incognito)void rememberIcons([session.source],api).catch(()=>{});
   const channel=new BroadcastChannel('enlaces-library');channel.postMessage('updated');channel.close();
 
   const shot=shots.get(session.id);
   shots.delete(session.id);
   if(!session.source.incognito)void autoPreview(url).catch(()=>{}).then(()=>url===session.source.url&&storeShot(url,shot)).catch(()=>{});
-  await finish(session);
+  if(!session.command?.create)await finish(session);
   return {result:session.result};
 }
 async function close(session) {
@@ -209,6 +215,10 @@ api.runtime.onMessage.addListener((message,sender,respond)=>{
         if(!(index>=0))throw Object.assign(new Error(tr('El enlace cambió. No se puede deshacer.')),{display:true});
         collection.links.splice(index,1);
       });
+      if(session.command?.create){
+        delete session.result;delete session.command;delete session.requestId;
+        await put(session);
+      }
       const channel=new BroadcastChannel('enlaces-library');channel.postMessage('updated');channel.close();
       return {};
     }

@@ -1,5 +1,12 @@
 // Spanish message keys double as the original locale. Keep numbered placeholders intact.
 export default {
+  "Icono y color":"Icon and color",
+  "Continuar":"Continue", "Seleccionar todo":"Select all",
+  "Importar marcadores":"Import bookmarks",
+  "La biblioteca cambió. Vuelve a revisar los marcadores.":"The library changed. Review bookmarks again.",
+  "Todos":"All",
+  "Elegir icono":"Choose icon", "Buscar iconos":"Search icons", "Restablecer carpeta":"Restore folder icon",
+  "Icono guardado.":"Icon saved.", "Medios":"Media", "Recientes":"Recent",
   "Ajustes": "Settings",
   "Portadas de enlaces": "Link covers",
   "Para todas las bibliotecas de este navegador.": "Applies to all libraries in this browser.",

@@ -7,7 +7,7 @@
 
 Guarda pestañas en colecciones y encuentra tus enlaces desde el teclado. Organum es gratis, de código abierto y funciona sin cuenta.
 
-[Instalar en Firefox o Zen](https://addons.mozilla.org/firefox/addon/7787aee87d084975832d/) · [Descargar ZIP para Chromium](https://github.com/master34413/organum/releases/latest) · [English](README.md)
+[Instalar en Firefox o Zen](https://addons.mozilla.org/firefox/addon/7787aee87d084975832d/) · [Instalar en Chrome](https://chromewebstore.google.com/detail/organum-%E2%80%94-new-tab-tab-man/bbodkciibchdagaiomlfleeniodbldjj) · [English](README.md)
 
 ![Biblioteca personal con colecciones y accesos anclados](media/library.webp)
 
@@ -23,7 +23,18 @@ Pulsa **Alt + Mayús + O** sobre una página, busca la colección, elígela y co
 ## Instalación
 
 - **Firefox y Zen**. Instala la extensión firmada desde Mozilla. Si Zen conserva su pestaña nueva, abre la biblioteca con la flecha del panel.
-- **Chrome, Brave y Helium**. Descomprime el ZIP. En la página de extensiones activa el modo de desarrollador y elige «Cargar descomprimida». Selecciona la carpeta que contiene `manifest.json`.
+- **Chrome, Brave y Helium**. Instala Organum desde [Chrome Web Store](https://chromewebstore.google.com/detail/organum-%E2%80%94-new-tab-tab-man/bbodkciibchdagaiomlfleeniodbldjj) para recibir actualizaciones automáticas.
+
+### Si instalaste el ZIP de GitHub
+
+**Exporta tu biblioteca antes de quitar la extensión anterior.** Chrome puede tratar la versión de la tienda como una instalación independiente.
+
+1. En tu instalación actual, elige **Biblioteca local → Exportar JSON → Toda la biblioteca**. Guarda el archivo en privado.
+2. Desactiva la extensión anterior y conserva su carpeta. Instala Organum desde Chrome Web Store.
+3. Elige **Importar respaldo JSON** en la bienvenida o **Biblioteca local → Importar JSON**. Selecciona todo el archivo y revisa la importación.
+4. Comprueba tus colecciones, enlaces, etiquetas y anclados antes de quitar la instalación anterior. Quizás tengas que elegir de nuevo el tema y el idioma.
+
+Para traer marcadores del navegador, usa **Importar marcadores**. Puedes elegir carpetas del perfil actual o un archivo HTML exportado desde otro navegador.
 
 ## Organiza tu biblioteca
 

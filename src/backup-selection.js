@@ -94,7 +94,7 @@ export function prepareImport(workspace, data, options) {
         links:c.links.map(l=>({...l,origin:undefined}))
       }));
       if(space) groups.push(...mapped);
-      else contents.spaces.push({name:s.name,id:newId(),folderColor:s.folderColor,sourceKey:makeKey(null),collections:mapped});
+      else contents.spaces.push({name:s.name,id:newId(),iconId:s.iconId,folderColor:s.folderColor,sourceKey:makeKey(null),collections:mapped});
     }
     if(space) contents.spaces=[{id:space.id,name:space.name,collections:collection?
       [{id:collection.id,name:collection.name,links:groups.flatMap(g=>g.links)}]:groups}];

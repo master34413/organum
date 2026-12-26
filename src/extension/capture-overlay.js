@@ -1,5 +1,5 @@
 import {uiFragment} from '../ui-fragment.js';
-import {mountTagEditor} from '../tag-editor.js';
+import {inlineTags} from './inline-tags.js';
 import '../tag-colors.css';
 import {tr,setBackgroundLanguage,locale} from '../i18n.js';
 import {extension as api} from './platform.js';
@@ -19,7 +19,7 @@ const request=async(type,extra={})=>{
   if(!response?.ok)throw Object.assign(new Error(response?.message||tr('No se confirmó el guardado. Reintenta para comprobarlo.')),response);
   return response;
 };
-let editor,data,picker,selected,busy=false,retryOnly=false,receipt=false;
+let afterSave,editor,data,picker,selected,busy=false,retryOnly=false,receipt=false;
 const $=selector=>root.querySelector(selector);
 function choose(row) {
   if(busy||retryOnly)return;
@@ -28,19 +28,9 @@ function choose(row) {
   $('#overlay-error').hidden=$('#overlay-existing').hidden=true;
   $('#overlay-submit span').textContent=tr('Guardar');
 }
-function setupTags(orgId,values=[]){
+function setupTags(orgId){
   const org=data.workspace.organizations.find(o=>o.id===orgId);
-  editor=mountTagEditor($('#overlay-tags'),org,undefined,{selected:values});
-  displayTags(orgId);
-}
-function displayTags(orgId){
-  const names=editor.snapshot().selected;
-  $('#tag-chips').replaceChildren(...names.map((entry,i)=>{
-    const button=document.createElement('button');button.type='button';
-    button.textContent=(entry.name||entry)+' ×';
-    button.onclick=()=>setupTags(orgId,names.filter((_,j)=>i!==j));
-    return button;
-  }));
+  editor=inlineTags($('#overlay-tags'),org.tags);
 }
 function size(){if(!receipt)void request('resize',{height:innerWidth<440?560:$('#overlay-error')?.hidden?480:526}).catch(()=>{});}
 matchMedia('(max-width:440px)').addEventListener('change',size);
@@ -81,11 +71,11 @@ function render() {
   selected={organizationId:org.id,collectionId:last?.id||captureInbox(org).collection?.id||'',quickSave:!last};
   root.replaceChildren(uiFragment(`${data.mode==='fallback'?`<aside class="overlay-fallback">${icon('info')}<span>${tr('Este sitio no permite mostrar el selector sobre la página.')}<small>${tr('Puedes guardar su enlace desde esta ventana.')}</small></span></aside>`:''}
     <header class="overlay-header"><img src="./brand/organum-mark.svg" width="24" height="24" alt=""><h1>${tr('Guardar en')}</h1><button type="button" class="icon-button" id="overlay-library" title="${tr('Abrir Organum')}" aria-label="${tr('Abrir Organum')}">${icon('arrow')}</button><button type="button" class="icon-button" id="overlay-settings" aria-label="${tr('Atajos de teclado')}">${icon('settings')}</button><button type="button" class="icon-button" data-overlay-close aria-label="${tr('Cerrar guardado sin guardar')}">${icon('close')}</button></header>
-    <section class="overlay-source" aria-label="${tr('Página actual')}"><span>${icon('link')}</span><div><strong>${html(data.source.title||data.source.url||tr('Nueva dirección web'))}</strong><div class="meta-row"><small>${html(data.source.url?new URL(data.source.url).hostname:tr('Pega un enlace para guardarlo'))}</small><div id="tag-chips"></div><button type="button" popovertarget="overlay-tag-panel">+ ${tr('Añadir etiquetas')}</button></div></div><button id="rename" type="button" aria-label="${tr('Editar título')}">${icon('pencil')}</button></section>
-    <div popover id="overlay-tag-panel"><div id="overlay-tags" class="tag-editor"></div><button class="button small" type="button" popovertarget="overlay-tag-panel" popovertargetaction="hide">${tr('Listo')}</button></div>
+    <section class="overlay-source" aria-label="${tr('Página actual')}"><span>${icon('link')}</span><div><strong>${html(data.source.title||data.source.url||tr('Nueva dirección web'))}</strong><div class="meta-row"><small>${html(data.source.url?new URL(data.source.url).hostname:tr('Pega un enlace para guardarlo'))}</small><div id="overlay-tags"><div id="tag-chips"></div><button id="add-tags" type="button">+ ${tr('Añadir etiquetas')}</button><input hidden role="combobox" aria-controls="tag-matches" aria-expanded="false" aria-autocomplete="list" aria-label="${tr('Añadir etiquetas')}" placeholder="${tr('Añadir etiquetas')}" autocomplete="off" maxlength="64"><div id="tag-matches" role="listbox" aria-label="${tr('Etiquetas')}" hidden></div></div></div></div><button id="rename" type="button" aria-label="${tr('Editar título')}">${icon('pencil')}</button></section>
+
     <form id="overlay-form" novalidate>${data.source.url?'':`<label class="field overlay-url"><span>${tr('Dirección web')}</span><input id="overlay-url" type="text" inputmode="url" autocomplete="url" placeholder="https://example.com" aria-describedby="overlay-error"></label>`}<div class="capture-destination" hidden></div><p id="overlay-error" class="error" role="alert" hidden></p><button type="button" class="button small" id="overlay-existing" hidden>${tr('Ver enlace guardado')}</button><span class="sr-only" id="overlay-destination" role="status"></span><button type="submit" id="overlay-submit" aria-describedby="overlay-destination">${icon('check')}<span>${tr('Guardar')}</span></button><p class="overlay-help sr-only" id="picker-help">${tr('Usa las flechas para recorrer las colecciones. Pulsa Enter para elegir y otra vez para guardar. Esc para cerrar.')}</p></form><span id="overlay-status" class="sr-only" role="status"></span>`));
   setupTags(org.id);
-  $('#overlay-tag-panel').ontoggle=event=>{if(event.newState==='open')editor.focus();else displayTags(selected.organizationId);};
+
   $('#rename').onclick=()=>{
     const title=$('.overlay-source strong');
     if(!title)return;
@@ -104,8 +94,18 @@ function render() {
     lock(true);$('#overlay-error').hidden=true;
     try {
       const create=picker.creation();
-      const saved=await request('save',{destination:{orgId:selected.organizationId,id:create?"":selected.collectionId,spaceId:create?create.spaceId:selected.spaceId,create,title:data.source.title,tagNames:editor.names(),quickSave:!create&&selected.quickSave,url:$('#overlay-url')?.value}});
-      if(saved.result)showReceipt(saved.result);
+      const saved=await request('save',{destination:{afterSave,orgId:selected.organizationId,id:create?"":selected.collectionId,spaceId:create?create.spaceId:selected.spaceId,create,title:data.source.title,tagNames:editor.names(),quickSave:!create&&selected.quickSave,url:$('#overlay-url')?.value}});
+      if(saved.result&&create){
+        afterSave=saved.result.id;
+        lock(false);
+        picker.created(saved.result,create,async()=>{
+          if(busy)return false;
+          lock(true);
+          try{await request('undo');afterSave=undefined;return true;}
+          catch(error){showError(error);return false;}
+          finally{lock(false);}
+        });
+      }else if(saved.result)showReceipt(saved.result);
     } catch(error){showError(error);if($('#overlay-url')&&!data.source.url){$('#overlay-url').setAttribute('aria-invalid','true');$('#overlay-url').focus();}}
     finally {if(!receipt)lock(false);}
   });
@@ -116,7 +116,7 @@ function render() {
   size();if($('#overlay-url'))$('#overlay-url').focus();else picker.focus();
 }
 root.addEventListener('click',event=>{if(event.target.closest('[data-overlay-close]')&&!busy)void request('close').catch(showError);});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#overlay-tag-panel')?.matches(':popover-open')){event.preventDefault();if(!busy)void request('close').catch(showError);}});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();if(!busy)void request('close').catch(showError);}});
 api.runtime.onMessage.addListener((message,sender,respond)=>{
   if(sender.id!==api.runtime.id||message.type!=='organum:overlay-refresh'||message.id!==id)return;
   if(message.result)showReceipt(message.result);respond({ok:true});

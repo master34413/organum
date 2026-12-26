@@ -1,3 +1,4 @@
+import {folderIcon} from './icons.js';
 import {uiFragment} from './ui-fragment.js';
 import { tr, locale } from './i18n.js';
 import { icon } from './icons.js';
@@ -47,7 +48,7 @@ function linkCard(library, collection, link, space) {
         </a>
         ${iconButton(tr("Acciones de {0}", link.title), 'link-menu', link.id, 'more', `aria-haspopup="true" data-collection="${html(collection.id)}"`)}
         ${description && description !== link.title ? `<p class="link-card-notes" title="${html(description)}">${html(description)}</p>` : ''}
-        <div class="gallery-location-tags"><span class="gallery-location" tabindex="0" title="${html(space.name + ' / ' + collection.name)}" aria-label="${html(space.name + ' / ' + collection.name)}">${icon('folder')}<span>${html(space.name)} / ${html(collection.name)}</span></span>${tagChips(library, link, collection.id)}</div>
+        <div class="gallery-location-tags"><span class="gallery-location" tabindex="0" title="${html(space.name + ' / ' + collection.name)}" aria-label="${html(space.name + ' / ' + collection.name)}">${icon(folderIcon(collection))}<span>${html(space.name)} / ${html(collection.name)}</span></span>${tagChips(library, link, collection.id)}</div>
         <footer class="link-card-footer">${dragHandle('link', link.id, collection.id, tr("Mover {0}", link.title))}${timestamp}
           <div class="link-card-actions">${iconButton(tr("Copiar enlace de {0}", link.title), 'copy-link', link.id, 'copy', `data-collection="${html(collection.id)}"`)}
           ${outbound(link, tr("Abrir {0} en otra pestaña", link.title), 'icon-button')}${icon('arrow')}</a></div></footer>
