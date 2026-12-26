@@ -8,6 +8,10 @@ La PWA y la extensión tienen orígenes distintos y bibliotecas independientes. 
 
 El paquete Gecko guarda la biblioteca en el perfil donde se instala. No transmite la biblioteca, solo solicita iconos y vistas previas externas con permiso. Usa iconos incluidos en la extensión o iniciales. Al completar información con permiso, también puede obtener el icono del mismo sitio. Al guardar una pestaña, si el navegador entrega la imagen del icono, Organum puede conservarla en IndexedDB junto con el origen del sitio. Esta caché local de hasta 512 sitios es independiente de los enlaces, puede persistir tras eliminarlos y queda fuera del respaldo JSON. El permiso opcional para leer títulos y direcciones de pestañas solo se solicita al activar el guardado en lote. Abrir un enlace navega al sitio elegido. Al mover datos entre perfiles usa un respaldo JSON.
 
+## Importar marcadores
+
+La importación se inicia desde la bienvenida o desde Biblioteca local. Puedes elegir un archivo HTML o conceder acceso al perfil actual. El permiso opcional `bookmarks` permite leer y cambiar marcadores. Organum solo consulta el árbol de carpetas, títulos y direcciones y solicita retirar el acceso recién concedido al terminar la lectura. Si ya existía el permiso, se conserva. El análisis del archivo y la revisión de duplicados se realizan en el dispositivo. La configuración de vistas previas se aplica a los enlaces guardados.
+
 ## Permisos de la extensión
 
 **Guardar pestañas:** el permiso opcional `tabs` permite leer URL y título de las pestañas de la ventana elegida para guardarlas en lote. Se solicita al activar la función. No ejecuta scripts ni lee el contenido de esas páginas y puede retirarse desde los ajustes de la extensión.

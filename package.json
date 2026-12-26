@@ -1,7 +1,7 @@
 {
   "name": "organum",
   "private": true,
-  "version": "1.20.0",
+  "version": "1.21.1",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "lint:firefox": "web-ext lint --source-dir dist-extension-firefox -o json > web-ext-firefox.log && node scripts/check-firefox-lint.mjs",
     "package:firefox": "npm run build:firefox && npm run lint:firefox && node scripts/package-extension.mjs firefox",
     "package:extension": "npm run build:extension && node scripts/package-extension.mjs",
+    "test:extension121": "node scripts/check-extension121.mjs",
     "test:extension": "node scripts/check-extension.mjs",
     "test:quick-save": "node scripts/check-quick-save.mjs",
     "test:v49": "node scripts/check-v49.mjs",
@@ -38,7 +39,8 @@
   "dependencies": {
     "@streamparser/json": "^0.0.26",
     "dompurify": "3.5.2",
-    "lucide-static": "^1.87.0"
+    "lucide-static": "^1.87.0",
+    "parse5": "8.1.1"
   },
   "overrides": {
     "css-what": "8.1.0",

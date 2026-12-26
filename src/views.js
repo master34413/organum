@@ -1,3 +1,4 @@
+import {folderIcon} from './icons.js';
 import { spaceColor, spaceColors, validSpaceColor } from './space-colors.js';
 import './space-colors.css';
 import { tr, locale } from './i18n.js';
@@ -33,7 +34,7 @@ export function iconButton(label, actionName, id, image, attrs = '') {
 
 const nav = (label, href, image, active, badge, space) => `
   <a class="nav-link" ${space ? `data-drop-space="${html(space.id)}" data-folder-color="${spaceColor(space)}"` : `data-nav-icon="${image}"`} href="${href}" aria-label="${html(label)}" title="${html(label)}"${active ? ' aria-current="page"' : ''}>
-    ${icon(image)}<span class="nav-label">${html(label)}</span>${badge === undefined ? '' : `<span class="nav-count" aria-hidden="true">${count.format(badge)}</span>`}
+    ${icon(folderIcon(space,image))}<span class="nav-label">${html(label)}</span>${badge === undefined ? '' : `<span class="nav-count" aria-hidden="true">${count.format(badge)}</span>`}
   </a>`;
 
 function initials(name) {
@@ -86,7 +87,7 @@ export function shell(library, route, query, organizations) {
       <button type="button" class="searchbox search-trigger sidebar-search" id="search" data-action="open-search" aria-haspopup="dialog" aria-label="${tr("Buscar en tu biblioteca")}">${icon('search')}<span>${tr("Buscar…")}</span><kbd aria-hidden="true">Ctrl K</kbd></button>
       <section class="pinned-section" aria-label="${tr("Anclados")}">
         <div class="nav-head pinned-head"><span class="nav-section-label">${tr("Anclados")}</span><span class="pin-count">${pins.length}/9</span>${iconButton(tr("Añadir a anclados"), 'pin-picker', null, 'plus', 'aria-haspopup="dialog"')}</div>
-        <div class="pinned-grid">${pins.map(({link,collection})=>!link?`<a class="pinned-shortcut" data-color="${Object.hasOwn(colors,collection.color)?collection.color:'neutral'}" href="${organizationRoute(library.id,'collection',collection.id)}" title="${tr("Abrir colección {0}", html(collection.name))}" aria-label="${tr("Abrir colección {0}", html(collection.name))}">${icon('folder')}</a>`:`<a class="pinned-shortcut" data-pin-link="${html(link.id)}" data-id="${html(link.id)}" data-collection="${html(collection.id)}" href="${html(link.url)}" target="_blank" rel="noopener noreferrer" title="${tr("{0} · {1} · Clic derecho para gestionar", html(link.title), html(domain(link.url)))}" aria-label="${html(link.title)} · ${html(domain(link.url))}">${siteIcon(link)}</a>`).join('')}</div>
+        <div class="pinned-grid">${pins.map(({link,collection})=>!link?`<a class="pinned-shortcut" data-color="${Object.hasOwn(colors,collection.color)?collection.color:'neutral'}" href="${organizationRoute(library.id,'collection',collection.id)}" title="${tr("Abrir colección {0}", html(collection.name))}" aria-label="${tr("Abrir colección {0}", html(collection.name))}">${icon(folderIcon(collection))}</a>`:`<a class="pinned-shortcut" data-pin-link="${html(link.id)}" data-id="${html(link.id)}" data-collection="${html(collection.id)}" href="${html(link.url)}" target="_blank" rel="noopener noreferrer" title="${tr("{0} · {1} · Clic derecho para gestionar", html(link.title), html(domain(link.url)))}" aria-label="${html(link.title)} · ${html(domain(link.url))}">${siteIcon(link)}</a>`).join('')}</div>
         ${pins.length ? `<button class="pin-manage-access" type="button" data-action="pin-manage">${tr("Gestionar anclados")}</button>` : ''}
         ${pins.length?'':`<button type="button" class="pin-empty" data-action="pin-picker">${icon('pin')}<span>${tr("Añadir a anclados")}</span></button>`}
       </section>
@@ -211,7 +212,7 @@ function card(library, space, collection, collapsed, manual, view) {
   return `<article class="collection-card${length ? '' : ' is-empty'}${collapsed ? ' collapsed' : ''}" data-collection-card="${html(collection.id)}" data-color="${Object.hasOwn(colors, collection.color) ? collection.color : 'neutral'}">
     <header class="collection-head">
       ${!isInbox && manual ? dragHandle('collection', collection.id, collection.id, tr("Mover colección {0}", collection.name)) : ''}
-      <span class="folder-symbol">${icon(isInbox ? 'inbox' : 'collection')}</span>
+      ${isInbox ? '<span class="folder-symbol">'+icon('inbox')+'</span>' : `<button type="button" class="folder-symbol symbol-trigger" data-action="icon-collection" data-id="${html(collection.id)}" aria-label="${tr('Elegir icono')} · ${html(collection.name)}">${icon(folderIcon(collection,'collection'))}</button>`}
       <div class="collection-label"><a href="${url}">${html(collection.name)}</a>
         <span>${header && length > 12 ? `<span class="header-prefix">${tr("12 de")} </span>` : ''}${quantity(length, tr("enlace"))}</span></div>
       ${header && length > 12 ? `<a class="header-all" href="${url}" aria-label="${tr("Ver los {0} enlaces de {1}", count.format(length), html(collection.name))}">${tr("Ver los {0} enlaces {1}", count.format(length), icon('chevron'))}</a>` : ''}
@@ -280,7 +281,7 @@ export function spacePage(space, collapsed, orgId, limit = 60, library = { id: o
   const create = action(tr("Crear colección"), 'create-collection', { id: space.id, image: 'plus', style: 'primary' });
   const collapse = action(allCollapsed ? tr("Expandir todo") : tr("Contraer todo"), 'toggle-all', { id:space.id, image:allCollapsed?'expand':'collapse', style:'quiet', small:true });
   return `${heading(space.name, `${quantity(collections.length, tr("colección"), tr("colecciones"))} · ${quantity(linkCount, tr("enlace"))}`,
-    collections.length ? `${create}${add}${iconButton(tr("Acciones de {0}", space.name), 'space-menu', space.id, 'more', 'aria-haspopup="true"')}` : '', 'folderOpen', spaceColor(space))}
+    collections.length ? `${create}${add}${iconButton(tr("Acciones de {0}", space.name), 'space-menu', space.id, 'more', 'aria-haspopup="true"')}` : '', folderIcon(space,'folderOpen'), spaceColor(space))}
     ${collections.length ? `<section aria-label="${tr("Colecciones")}">
       <div class="space-toolbar"><h2 tabindex="-1">${tr("Colecciones")}</h2><div class="space-toolbar-actions"><div class="view-choice" role="group" aria-label="${tr("Vista de colecciones")}">${spaceViews.map(({key,label},i)=>`<button type="button" data-action="space-view" data-id="${i}" aria-pressed="${key===view}">${label}</button>`).join('')}</div>${sortableCollections(space).length > 1 ? `<button type="button" class="button small space-sort-trigger" data-space-order="${html(space.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${tr("Ordenar colecciones. {0}", html(spaceSortModes[collectionMode]))}">${icon('sort')}<span>${html(spaceSortModes[collectionMode])}</span>${icon('down')}</button>` : ''}${collapse}</div></div>
       <div class="collections${rows?' space-rows':''}${view==='header'?' space-header':''}" data-space-collections="${html(space.id)}" data-space-sort="${collectionMode}">${collections.slice(rows?page*12:0,rows?page*12+12:limit).map((item) => card(library, space, item, collapsed.has(item.id),collectionMode==='manual',view)).join('')}</div>

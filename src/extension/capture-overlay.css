@@ -42,8 +42,8 @@ body { background:var(--surface,var(--canvas)); color:var(--ink); min-width:0; }
 .meta-row small{margin-inline-end:auto;min-width:40px}
 #tag-chips{overflow:auto;scrollbar-width:thin}
 #tag-chips button{border-radius:5px;background:light-dark(#ede6fc,#352c48);padding-inline:6px}
-#overlay-tag-panel{width:min(330px,90vw);padding:14px;background:var(--canvas);color:var(--ink);border:1px solid var(--line);border-radius:12px}
-#overlay-tag-panel [role=listbox]{max-height:132px;overflow:auto}
+
+
 #overlay-form .compact-destination-tools{grid-template-columns:repeat(2,minmax(0,1fr));font-size:12px}
 #overlay-form .compact-destination-tools select{margin-top:4px;padding-inline:7px}
 #overlay-form .search-tools{grid-template-columns:minmax(0,1fr) auto}
@@ -60,7 +60,7 @@ body { background:var(--surface,var(--canvas)); color:var(--ink); min-width:0; }
 .overlay-header h1{font-size:14px;white-space:nowrap}
 .picker-scopes{display:flex;flex:1;min-width:0;gap:6px}
 .picker-scopes select{min-width:0;flex:1;width:0;font:inherit;font-size:12px;color:var(--ink);background:var(--subtle);border:0;border-radius:7px;padding-inline:7px;height:32px}
-.overlay-source{min-height:50px;padding:5px 10px}
+.overlay-source{min-height:50px;padding:3px 10px}
 .overlay-source strong{font-size:13px}
 #overlay-form .search-tools input,#overlay-form #picker-new{min-height:36px;height:36px}
 #overlay-form .compact-destination{gap:6px;--columns:minmax(0,1fr) 22% 52px 104px}
@@ -78,7 +78,7 @@ body { background:var(--surface,var(--canvas)); color:var(--ink); min-width:0; }
 .picker-rows #overlay-submit{position:absolute;inset-inline-end:4px;width:92px}
 #overlay-submit:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 #picker-create #overlay-submit{display:inline-flex;min-height:36px;margin-inline-start:8px}
-#overlay-form [hidden],#overlay-form .compact-destination[data-creating]>:is(.search-tools,.picker-columns,.picker-rows,.compact-empty){display:none}
+#overlay-form [hidden],#overlay-form .compact-destination[data-creating]>.search-tools{display:none}
 @media(max-width:500px){
   .overlay-header{flex-wrap:wrap}
   .picker-scopes{flex-basis:100%;order:1}
@@ -94,3 +94,43 @@ body { background:var(--surface,var(--canvas)); color:var(--ink); min-width:0; }
 
 #overlay-library{color:var(--picker-accent);background:color-mix(in srgb,var(--picker-accent) 14%,var(--subtle))}
 #overlay-library svg{width:20px;height:20px}
+.meta-row{height:26px}
+.meta-row small{max-width:41%;flex-shrink:0}
+#overlay-tags{display:flex;align-items:center;justify-content:flex-end;gap:4px;position:relative;flex:1;height:26px;cursor:text}
+#overlay-tags [hidden]{display:none}
+#tag-chips{scrollbar-width:none}
+#tag-chips button{max-width:128px;overflow:hidden;text-overflow:ellipsis;flex:none}
+#overlay-tags input{flex:1;min-width:70px;height:24px;padding:0 5px;border-radius:5px;font:inherit}
+#tag-matches,#picker-create .quick-appearance{position:absolute;top:100%;left:0;z-index:10;background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:4px;margin:3px 0;box-shadow:0 6px 16px #0003}
+#tag-matches{width:100%;min-width:120px;left:auto;right:0}
+#tag-matches [role=option]{padding:7px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tag-matches [aria-selected=true],#tag-matches [role=option]:hover{background:var(--subtle);border-radius:4px}
+#picker-create{position:relative;display:flex;align-items:center;gap:4px;overflow:visible}
+#picker-create>input{min-width:0;flex:1;height:36px;padding:0 8px;font:inherit;background:var(--canvas);border-radius:7px;color:inherit;border:1px solid var(--line)}
+#picker-create summary,#picker-create>button[type=button]{display:grid;place-items:center;width:32px;height:34px;cursor:pointer;background:var(--subtle);color:inherit;border:0;border-radius:6px}
+#picker-create summary svg,#picker-create>button[type=button] svg{width:17px;height:17px}
+#picker-create .quick-appearance{width:min(316px,88vw);padding:8px;max-height:230px;overflow:auto}
+#picker-create .folder-tones{gap:3px;margin:6px 0 0}
+.quick-symbols{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.quick-symbols button{display:grid;place-items:center;border:none;background:transparent;color:inherit;border-radius:6px;height:32px;cursor:pointer}
+.quick-symbols button:hover,.quick-symbols button[aria-pressed=true]{background:var(--subtle);outline:1px solid var(--muted)}
+.quick-symbols svg{width:17px;height:17px}
+#picker-create #overlay-submit{margin:0;white-space:nowrap}
+[data-creating] .picker-rows{opacity:.8}
+/* Reserve both lines while editing. Keep the focus ring inside the title. */
+.overlay-source>div>strong,.overlay-source>div>input {
+  display:block;box-sizing:border-box;height:20px;line-height:16px;
+  padding:1px 4px;font-size:13px;min-width:0;
+}
+.overlay-source>div>input:focus{outline:2px solid var(--picker-accent);outline-offset:-2px;border-radius:5px}
+.overlay-source .meta-row{margin-top:2px;padding-inline:4px}
+.picker-columns #undo-save{font-size:12px;color:var(--ink);cursor:pointer;text-decoration:underline}
+#compact-collections [data-saved]::after{content:attr(data-saved);font-size:12px;text-align:center;font-weight:600}
+.picker-columns>span:nth-child(3){text-align:center}
+[data-creating] .picker-columns #undo-save{display:none}
+@media(max-width:500px){
+  .picker-columns>span:nth-child(3){display:none}
+  .picker-columns #undo-save{justify-self:end;min-width:68px;background:var(--canvas)}
+  .picker-columns:has(#undo-save) {grid-template-columns:minmax(0,1fr) 27% 72px}
+  #compact-collections [data-saved]::after{content:"✓";font-size:16px}
+}

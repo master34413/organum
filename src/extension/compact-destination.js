@@ -1,9 +1,11 @@
+import {folderSymbols,suggestSymbol,symbolLabels} from '../folder-symbols.js';
+import {locale} from '../i18n.js';
 import {uiFragment} from '../ui-fragment.js';
 import { foldSearch } from '../search-index.js';
 import { tr } from '../i18n.js';
 import { html } from '../views.js';
 import { icon } from '../icons.js';
-import { collectionCatalog, recentCollections } from '../collection-access.js';
+import { collectionCatalog, recentCollections, mergeRecent } from '../collection-access.js';
 import {captureInbox,isLater} from '../organize-later.js';
 import {colorPicker,destinationIcon} from './destination-icon.js';
 import './compact-destination.css';
@@ -13,11 +15,11 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
   panel.setAttribute('aria-label',tr('Guardar en'));
   panel.replaceChildren(uiFragment(`<div class="picker-scopes"><select aria-label="${tr('Organización')}"></select><select aria-label="${tr('Espacio')}" id="picker-space"></select></div>
   <div class="compact-destination-tools search-tools"><label><span class="sr-only">${tr('Buscar colecciones')}</span>${icon('search')}<input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="compact-collections" placeholder="${tr('Buscar colecciones…')}" autocomplete="off"></label><button type="button" class="button" id="picker-new"> + ${tr('Crear colección')}</button></div>
-  <div id="picker-create" hidden><label class="field">${tr('Nueva colección')}<input type="text" maxlength="120"></label>${colorPicker()}<button type="button" class="button">${tr('Volver a colecciones')}</button></div><div class="picker-columns"><span class="compact-group"></span><span>${tr('Espacio')}</span><span>${tr('Enlaces')}</span></div><div class="picker-rows"><div id="compact-collections" role="listbox" aria-label="${tr('Colecciones')}"></div></div><div class="compact-empty" hidden>${tr('No hay colecciones con ese nombre.')}<button type="button">${tr('Borrar búsqueda')}</button></div><p class="sr-only" role="status"></p><p class="compact-chosen"></p>`));
+  <div id="picker-create" hidden><details><summary aria-label="${tr('Icono y color')}">${destinationIcon({color:'violeta'})}</summary><div class="quick-appearance"><div class="quick-symbols"></div>${colorPicker()}</div></details><input type="text" maxlength="120" aria-label="${tr('Nueva colección')}" placeholder="${tr('Nueva colección')}"><button type="button" aria-label="${tr('Volver a colecciones')}">${icon('close')}</button></div><div class="picker-columns"><span class="compact-group"></span><span>${tr('Espacio')}</span><span>${tr('Enlaces')}</span></div><div class="picker-rows"><div id="compact-collections" role="listbox" aria-label="${tr('Colecciones')}"></div></div><div class="compact-empty" hidden>${tr('No hay colecciones con ese nombre.')}<button type="button">${tr('Borrar búsqueda')}</button></div><p class="sr-only" role="status"></p><p class="compact-chosen"></p>`));
   form.querySelector('.capture-destination').before(panel);
   const input=panel.querySelector('input'),scope=panel.querySelector('select'),list=panel.querySelector('[role=listbox]');
 
-  const space=panel.querySelector('#picker-space'),create=panel.querySelector('#picker-create'),name=create.querySelector('input');
+  const space=panel.querySelector('#picker-space'),create=panel.querySelector('#picker-create'),name=create.querySelector('input[type=text]');
   const empty = panel.querySelector('.compact-empty'),details=form.querySelector('#overlay-destination');
   const submit=form.querySelector('#overlay-submit'),rows=list.parentElement;
   const scopes=panel.querySelector('.picker-scopes');
@@ -27,7 +29,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     if(!create.hidden)return;
     const option=list.querySelector('[aria-selected=true]');
     const top=option?Number(option.dataset.destination)*rowHeight-list.scrollTop:-2;
-    submit.hidden=!option||list.hidden||top< -1||top+rowHeight>list.clientHeight+1;
+    submit.hidden=!!option?.hasAttribute("data-saved")||!option||list.hidden||top< -1||top+rowHeight>list.clientHeight+1;
     if(!submit.hidden)submit.style.insetBlockStart=(top+2)+'px';
   }
   input.setAttribute('aria-describedby','picker-help');
@@ -40,7 +42,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
   });
   const motion=matchMedia('(pointer: coarse)');
   let rowHeight=motion.matches?40:29;
-  let records=recents||[],visible=[],active=-1;
+  let saved,records=recents||[],visible=[],active=-1;
   let all=[],catalog=[],byId=new Map(),first=-1,last=-1,chosenId;
   // The pseudo-elements preserve the full scroll range without mounting offscreen options.
   function draw(force=false){
@@ -52,7 +54,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     list.style.setProperty('--after',(visible.length-end)*rowHeight+'px');
     list.replaceChildren(uiFragment(visible.slice(start,end).map((row,offset)=>{
       const i=start+offset, chosen=chosenId===row.id;
-      return `<div id="compact-option-${i}" role="option" aria-setsize="${visible.length}" aria-posinset="${i+1}" aria-selected="${chosen}" data-destination="${i}" title="${html(row.space+' / '+row.name)}">${destinationIcon(row,row,row.quick)}<span>${html(row.name)}</span><small>${html(row.space)}</small><small>${row.count}</small></div>`;
+      return `<div id="compact-option-${i}" role="option" aria-setsize="${visible.length}" aria-posinset="${i+1}" aria-selected="${chosen}" ${saved?.organizationId===row.orgId&&saved.collectionId===row.id?'data-saved="✓ '+(locale==='es'?'Guardado':'Saved')+'"':''} data-destination="${i}" title="${html(row.space+' / '+row.name)}">${destinationIcon(row,row,row.quick)}<span>${html(row.name)}</span><small>${html(row.space)}</small><small>${row.count}</small></div>`;
     }).join('')));
     mark();
   }
@@ -111,7 +113,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     catalog=collectionCatalog(workspace,scope.value);
     space.replaceChildren(new Option(tr('Todos los espacios'),''),...org.spaces.map(s=>new Option(s.name,s.id)));
     const inbox=captureInbox(org);
-    const lookup=new Map(org.spaces.flatMap(s=>s.collections.map(c=>[c.id,{color:c.color,folderColor:s.folderColor,quick:isLater(c)}])));
+    const lookup=new Map(org.spaces.flatMap(s=>s.collections.map(c=>[c.id,{iconId:c.iconId,color:c.color,folderColor:s.folderColor,quick:isLater(c)}])));
     for(const row of catalog)Object.assign(row,lookup.get(row.id));
     if(!inbox.collection && inbox.space)catalog.unshift({orgId:org.id,id:'__later__',quick:true,name:tr('Organizar después'),spaceId:inbox.space.id,space:inbox.space.name,count:0});
     all=catalog;
@@ -143,28 +145,94 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     if(!catalog.some(r=>r.id===chosenId))onSelect(catalog[0]||{orgId:scope.value,empty:true});
     summary();filter();
   }
-  space.onchange=()=>create.hidden?changeSpace():summary();
+  const tones=create.querySelector('details');
+  let chosenIcon;
+  const symbols=tones.querySelector('.quick-symbols');
+  function updateSymbol(){
+    const id=chosenIcon||suggestSymbol(name.value);
+    const color=tones.querySelector(':checked').value;
+    tones.querySelector('summary').replaceChildren(uiFragment(destinationIcon({color,iconId:id})));
+    for(const b of symbols.children)b.setAttribute('aria-pressed',String(b.dataset.symbol===id));
+  }
+  for(const [i,id] of folderSymbols.entries()){
+    const b=document.createElement('button');
+    b.type='button';b.dataset.symbol=id;
+    b.title=locale==='es'?symbolLabels[i]:id.replaceAll('-',' ');
+    b.setAttribute('aria-label',b.title);
+    b.append(uiFragment(icon(id)));
+    b.onclick=()=>{chosenIcon=id;updateSymbol();tones.open=false;name.focus();};
+    symbols.append(b);
+  }
+  tones.onchange=()=>{
+    updateSymbol();
+    tones.open=false;
+    name.focus();
+  };
+  panel.addEventListener('keydown',event=>{
+    if(create.hidden||event.isComposing)return;
+    if(event.key==='Escape'){
+      event.preventDefault();event.stopPropagation();
+      if(tones.open){tones.open=false;name.focus();}else creating(false);
+    }
+    if(event.target===name&&event.key==='Enter'){event.preventDefault();submit.click();}
+  });
+  function updateRows(){
+    catalog=all.filter(row=>!space.value||row.spaceId===space.value);
+    filter();summary();
+  }
+  space.onchange=()=>create.hidden?changeSpace():updateRows();
   function creating(value){
-    create.hidden=!value;
+    tones.open=false;create.hidden=!value;
+    rows.inert=value;empty.inert=value;
     panel.toggleAttribute('data-creating',value);
     space.options[0].disabled=value;
     if(value){
       create.append(submit);submit.hidden=false;submit.querySelector('span').textContent=tr('Crear y guardar');
       if(!space.value)space.value=byId.get(chosenId)?.spaceId||space.options[1]?.value||'';
-      name.value=input.value;summary();name.focus();
+      chosenIcon=null;name.value=input.value;updateSymbol();input.value="";updateRows();name.focus();
     }else{rows.append(submit);submit.querySelector('span').textContent=tr('Guardar');changeSpace();input.focus();}
   }
   panel.querySelector('#picker-new').onclick=()=>creating(true);
-  create.querySelector('button').onclick=()=>creating(false);
-  name.oninput=summary;
-  scope.addEventListener('change',()=>{rows.append(submit);submit.querySelector('span').textContent=tr('Guardar');create.hidden=true;panel.removeAttribute('data-creating');input.value='';onSelect({orgId:scope.value});refresh();input.focus({preventScroll:true});});
+  create.querySelector(':scope > button').onclick=()=>creating(false);
+  name.oninput=()=>{summary();updateSymbol();};
+  scope.addEventListener('change',()=>{rows.inert=empty.inert=tones.open=false;rows.append(submit);submit.querySelector('span').textContent=tr('Guardar');create.hidden=true;panel.removeAttribute('data-creating');input.value='';onSelect({orgId:scope.value});refresh();input.focus({preventScroll:true});});
   refresh();
   return {
+    created(result,fields,undo){
+      saved=result;
+      const org=getWorkspace().organizations.find(o=>o.id===result.organizationId);
+      const dest=org.spaces.find(s=>s.id===result.spaceId);
+      const item={...fields,id:result.collectionId,links:{length:1}};
+      dest.collections.unshift(item);
+      records=mergeRecent(records,org.id,item.id);
+      function restore(){
+        creating(false);
+        onSelect({orgId:org.id,id:item.id,spaceId:dest.id});
+        refresh();
+        space.value=dest.id;
+        active=-1;
+        changeSpace();
+        input.focus();
+      }
+      restore();
+      panel.querySelector('[role=status]').textContent=tr('Enlace guardado en {0}.',result.path);
+      panel.querySelector('#undo-save')?.remove();
+      const button=document.createElement('button');
+      button.type='button';button.id='undo-save';button.textContent=tr('Deshacer');
+      button.setAttribute('aria-label',tr('Deshacer')+' · '+result.path);
+      panel.querySelector('.picker-columns').append(button);
+      button.onclick=async()=>{
+        if(!await undo())return;
+        saved=null;item.links.length=0;button.remove();
+        restore();
+        panel.querySelector('[role=status]').textContent=tr('Guardado deshecho');
+      };
+    },
     // A submit can arrive before the scroll event updates the virtual list.
     canSubmit(){
       if(!create.hidden)return true;
       positionSave();
       return !submit.hidden;
     },
-    creation:()=>create.hidden?null:{name:name.value.trim(),spaceId:space.value,color:create.querySelector(':checked').value},focus(){input.focus({preventScroll:true});}};
+    creation:()=>create.hidden?null:{name:name.value.trim(),iconId:chosenIcon||suggestSymbol(name.value),spaceId:space.value,color:create.querySelector(':checked').value},focus(){input.focus({preventScroll:true});}};
 }

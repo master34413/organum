@@ -19,8 +19,8 @@ try {
  await choose(auto==='en'?'es':'en');
  await page.locator('.welcome[open]').waitFor();
  if(auto==='en') await choose('en');
- assert.match(await page.locator('#profile-title').textContent(),/^Your library starts here\./);
- assert.equal(await page.locator('.welcome li').count(),6);
+ assert.match(await page.locator('#profile-title').textContent(),/^How would you like to start\?/);
+ assert.equal(await page.locator('.welcome li').count(),3);
  await page.locator('.welcome [value=skip]').click();
  await page.waitForFunction(()=>localStorage.getItem('enlaces:profile-intro')==='1');
  for(const lang of ['en','es','auto']){

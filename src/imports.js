@@ -1,3 +1,4 @@
+import { folderSymbols } from './folder-symbols.js';
 import { collectionPalettes } from './collection-palette.js';
 import { validSpaceColor } from './space-colors.js';
 import { tr } from './i18n.js';
@@ -122,6 +123,7 @@ function parseSpaces(spaces, own, catalog) {
       continue;
     }
     const space = { id: sourceId(entry.id), name: name(entry, tr("Espacio {0}", spaceIndex + 1)), collections: [], meta: metadata(entry) };
+    if (own && folderSymbols.includes(entry.iconId)) space.iconId = entry.iconId;
     if (own && validSpaceColor(entry.folderColor)) space.folderColor = entry.folderColor;
     if (own && entry.collectionSort !== undefined) {
       if (!Object.hasOwn(spaceSortModes, entry.collectionSort)) throw new Error(tr("Orden de colecciones del espacio no válido."));
@@ -142,6 +144,7 @@ function parseSpaces(spaces, own, catalog) {
       const createdAt = collectionDate(group.createdAt) || (!own && collectionDate(group.created_at));
       if (createdAt) collection.createdAt = createdAt;
       if (own) {
+        if (folderSymbols.includes(group.iconId)) collection.iconId = group.iconId;
         if (group.color !== undefined) {
           if (!Object.hasOwn(colors, group.color)) throw new Error(tr("Color de colección no válido."));
           collection.color = group.color;
@@ -280,6 +283,7 @@ export function planImport(library, imported) {
     }
     if (input.sourceKey && !space.sourceKey && space.id !== PERSONAL) space.sourceKey = input.sourceKey;
     mergeMeta(space, input);
+    if (input.iconId && !space.iconId) { space.iconId=input.iconId; total.metadata++; }
     if (validSpaceColor(input.folderColor) && !validSpaceColor(space.folderColor)) {
       space.folderColor = input.folderColor;
       total.metadata++;
@@ -314,7 +318,7 @@ export function planImport(library, imported) {
         total.collections++;
       }
       if(imported.own&&collection===inbox&&group.createdAt&&(!collection.createdAt||Date.parse(group.createdAt)<Date.parse(collection.createdAt))){collection.createdAt=group.createdAt;total.metadata++;}
-      for (const field of ['color', 'sortMode', 'convertedFrom', 'createdAt']) {
+      for (const field of ['iconId', 'color', 'sortMode', 'convertedFrom', 'createdAt']) {
         if (group[field] !== undefined && (collection[field] === undefined || field === 'createdAt' && collection[field] == null && group[field])) { collection[field] = structuredClone(group[field]); total.metadata++; }
       }
       if (group.sourceKey && !collection.sourceKey && collection !== inbox) collection.sourceKey = group.sourceKey;

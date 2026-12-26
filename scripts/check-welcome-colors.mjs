@@ -30,13 +30,13 @@ try {
    console.log(lang,width,result);
    if(width===1440||width===375)await page.screenshot({path:out+'/'+lang+width+'.png'});
    assert.ok(result[0]<=1);
-   assert.equal(result[3],6);
+   assert.equal(result[3],3);
   }
  }
  await page.setViewportSize({width:1440,height:920});
  for (const theme of ['light','dark','bruma','lino','grafito','ciruela','marino','slate']) {
    await page.evaluate(t=>{document.documentElement.dataset.theme=t;document.documentElement.dataset.appearance=['light','bruma','lino'].includes(t)?'light':'dark'},theme);
-   assert.equal(await guide.locator('ol>li').count(),6);
+   assert.equal(await guide.locator('ul>li').count(),3);
    assert.equal(await guide.evaluate(el=>el.scrollWidth>el.clientWidth),false);
    if(theme==='light'||theme==='slate') await guide.screenshot({path:out+'/english-'+theme+'.png'});
  }
@@ -44,7 +44,7 @@ try {
  await worker.evaluate(async id=>chrome.tabs.setZoom(id,2),tab.id);
  assert.equal(await guide.evaluate(el=>el.scrollWidth>el.clientWidth),false);
  await worker.evaluate(async id=>chrome.tabs.setZoom(id,1),tab.id);
- await guide.locator('[value=start]').click();
+ await guide.locator('[value=skip]').click();
  await guide.waitFor({state:'detached'});
  assert.equal(await page.locator('#contenido').evaluate(e=>e===document.activeElement),true);
  await page.reload();
@@ -60,7 +60,7 @@ try {
  await guide.locator('[value=skip]').click();
  await guide.waitFor({state:'detached'});
  await resetWelcome();
- await guide.locator('[value=import]').click();
+ await guide.locator('[value=json]').click();
  await guide.waitFor({state:'detached'});
  assert.match(page.url(),/import/);
  await page.goto(new URL('index.html',worker.url()).href);

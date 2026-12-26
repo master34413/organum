@@ -1,3 +1,7 @@
+import {openBookmarks} from './bookmark-dialog.js';
+import {symbolPicker,mountSymbols} from './symbol-picker.js';
+import {folderSymbols} from './folder-symbols.js';
+const recentSymbols=()=> (preference('recent-icons')||'').split(',').filter(id=>folderSymbols.includes(id));
 import {archivePage} from './archive-view.js';
 import {archiveItem,restoreItem} from './archive.js';
 const archiveDefault=()=>({type:'link',search:'',space:'',oldest:false});
@@ -175,7 +179,7 @@ async function openLinks(id, trigger){
   } finally {opening.delete(id);}
 }
 const sidebar = setupSidebar(app);
-const sidebarActions=setupSidebarActions(app, { getLibrary: () => library, changePin, exportBackup: downloadBackup,
+const sidebarActions=setupSidebarActions(app, { importBookmarks:()=>openBookmarks(()=>workspace,commitWorkspace,library.id), getLibrary: () => library, changePin, exportBackup: downloadBackup,
   pinUrl: async (value, orgId) => {
     let result;
     const saved=await commitWorkspace(current => {
@@ -424,10 +428,10 @@ function showMenu(button, kind) {
       [tr("Exportar JSON…"),'export','download'],
       [tr("Renombrar colección"), 'rename-collection', 'pencil'], [tr("Mover colección"), 'move-collection', 'move'],
       [tr("Cambiar posición…"), 'position-collection', 'sort'],
-      [tr("Convertir en espacio…"), 'convert-collection', 'folderPlus'], ...(collapsed.has(id)?[]:[[tr("Ordenar enlaces…"), 'sort-collection', 'sort']]), [tr("Color de tarjeta…"), 'color-collection', 'palette'],
+      [tr("Convertir en espacio…"), 'convert-collection', 'folderPlus'], ...(collapsed.has(id)?[]:[[tr("Ordenar enlaces…"), 'sort-collection', 'sort']]), [tr("Elegir icono"),'icon-collection','grid'], [tr("Color de tarjeta…"), 'color-collection', 'palette'],
       [tr("Eliminar colección"), 'delete-collection', 'trash'],
     ],
-    space: [[tr("Color de la carpeta"),'color-space','palette'],[tr("Exportar JSON…"),'export','download'],
+    space: [[tr("Elegir icono"),'icon-space','grid'],[tr("Color de la carpeta"),'color-space','palette'],[tr("Exportar JSON…"),'export','download'],
       ...(id === PERSONAL ? [] : [[tr("Renombrar espacio"), 'rename-space', 'pencil'], [tr("Eliminar espacio"), 'delete-space', 'trash']])],
   };
   if(kind==='link'&&route.kind==='later')entries.link=[
@@ -733,6 +737,13 @@ function openForm(kind, id, context, trigger) {
     case 'create-space':
       contents = dialogFrame(tr("Crear espacio"), tr("Usa un espacio para agrupar colecciones."), nameField('', tr("Aprender ajedrez")), tr("Crear espacio"));
       break;
+    case 'icon-space':
+    case 'icon-collection': {
+      const item=kind==='icon-space'?findSpace(library,id):collection;
+      if(!item)return;
+      contents=dialogFrame(tr("Elegir icono"),item.name,symbolPicker(item,kind==='icon-space'),tr("Guardar"));
+      break;
+    }
     case 'color-space': {
       const targetSpace = findSpace(library,id);
       if (!targetSpace) return;
@@ -780,6 +791,7 @@ function openForm(kind, id, context, trigger) {
   if (!dialog.contains(trigger)) formTrigger = trigger;
   dialog.className = (['edit-link', 'move-link'].includes(kind) ? 'side ' : kind==='add-link'?'simple-add-dialog ':'') + 't-modal';
   dialog.replaceChildren(uiFragment(contents));
+  if(kind==='icon-space'||kind==='icon-collection')mountSymbols(dialog,recentSymbols());
   tagEditor = kind === 'edit-link' ? mountTagEditor(dialog.querySelector('#tag-editor'), library,
     link || (route.kind === 'tag' ? { tagIds: [route.id] } : undefined)) : null;
   if (!dialog.open) dialog.showModal();
@@ -846,6 +858,16 @@ function saveLink(current, fields, kind, id, context) {
 }
 
 function saveFolder(current, fields, kind, id) {
+  if(kind==='icon-space'||kind==='icon-collection'){
+    const spaceTarget=kind==='icon-space';
+    const item=spaceTarget?findSpace(current,id):findCollection(current,id)?.collection;
+    if(!item||!folderSymbols.includes(fields.iconId))throw domainError(tr('El destino ya no está disponible.'));
+    if(spaceTarget?!validSpaceColor(fields.tone):!Object.hasOwn(colors,fields.tone))throw domainError(tr('Elige un color válido.'));
+    if(fields.iconId==='folder')delete item.iconId;
+    else item.iconId=fields.iconId;
+    item[spaceTarget?'folderColor':'color']=fields.tone;
+    return {message:tr('Icono guardado.')};
+  }
   if (kind === 'color-space') {
     const targetSpace = findSpace(current,id);
     if (!targetSpace) throw domainError(tr('El espacio ya no está disponible.'));
@@ -977,6 +999,7 @@ async function submitForm(event) {
       } else result = ['add-link', 'edit-link', 'move-link'].includes(kind)
         ? saveLink(current, fields, kind, id, context) : saveFolder(current, fields, kind, id);
     });
+    if(fields.iconId && fields.iconId!=='folder')preference('recent-icons',[...new Set([fields.iconId,...recentSymbols()])].slice(0,6).join(','));
     const closed=result.reopenPosition?new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true})):null;
     dialog.close();
     if(closed)await closed;
@@ -1472,10 +1495,10 @@ try {
   ready = true;
   render();
   if (extension?.runtime?.id && route.kind !== 'import' && !preference('profile-intro') && workspace.organizations.every(org => !allLinks(org).length)) {
-    showWelcome(choice => {
+    showWelcome(()=>workspace,commitWorkspace,library.id,(choice,id) => {
       preference('profile-intro','1');
       if (choice === 'import') navigate(organizationRoute(library.id,'import'));
-      else if (choice === 'add') openForm('add-link', inboxId(PERSONAL));
+      else if (choice) navigate(organizationRoute(library.id,choice,id));
       else document.querySelector('#contenido')?.focus({ preventScroll:true });
     });
   }

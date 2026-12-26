@@ -1,3 +1,4 @@
+import {folderSymbol} from '../folder-symbols.js';
 import { tr } from '../i18n.js';
 import { checkedName, colors, fail, quickLink, transferLink, undoCollectionChange } from '../collection-actions.js';
 import { findOrganization } from '../organizations.js';
@@ -27,7 +28,9 @@ export function capturePage(workspace, { organizationId, collectionId, url, titl
     if(!space || !Object.hasOwn(colors,create.color) || quickSave || collectionId) fail(tr('El destino ya no existe. Elige otra organización o colección.'));
     const collection=makeCollection(checkedName(create.name,space.collections));
     collection.color=create.color;
-    space.collections.push(collection);
+    if(folderSymbol(create.iconId)!=="folder")collection.iconId=create.iconId;
+    if (!webUrl(url)) fail(tr("Solo se pueden guardar páginas y enlaces http o https."));
+    space.collections.unshift(collection);
     collectionId=collection.id;
   }
   if (!organization || (!quickSave && !findCollection(organization, collectionId))) {

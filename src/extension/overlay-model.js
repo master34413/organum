@@ -1,8 +1,8 @@
 // Project only destination details and tag choices. Never send other saved URLs to the capture UI.
 export function captureCatalog(workspace) {
   return {organizations:workspace.organizations.map(org=>({id:org.id,name:org.name,tags:(org.tags||[]).map(({id,name})=>({id,name})),spaces:org.spaces.map(space=>({
-    id:space.id,name:space.name,folderColor:space.folderColor,collections:space.collections.map(collection=>({
-      id:collection.id,name:collection.name,color:collection.color,sourceKey:collection.sourceKey,links:{length:collection.links.length},
+    id:space.id,name:space.name,...(space.iconId?{iconId:space.iconId}:{}),folderColor:space.folderColor,collections:space.collections.map(collection=>({
+      id:collection.id,name:collection.name,...(collection.iconId?{iconId:collection.iconId}:{}),color:collection.color,sourceKey:collection.sourceKey,links:{length:collection.links.length},
     })),
   }))}))};
 }

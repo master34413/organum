@@ -21,6 +21,7 @@ export default defineConfig(({ mode }) => ({
     apply: 'build',
     enforce: 'post',
     generateBundle(_, bundle) {
+      for (const lib of ['parse5','entities']) this.emitFile({type:'asset',fileName:lib.toUpperCase()+'-LICENSE.txt',source:readFileSync('node_modules/'+lib+'/LICENSE','utf8')});
       this.emitFile({ type:'asset', fileName:'DOMPURIFY-LICENSE.txt', source:readFileSync('node_modules/dompurify/LICENSE','utf8') });
       this.emitFile({ type:'asset', fileName:'STREAM-PARSER-LICENSE.txt', source:readFileSync('node_modules/@streamparser/json/LICENSE','utf8') });
       if (['extension', 'firefox'].includes(mode)) {

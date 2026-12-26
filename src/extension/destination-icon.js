@@ -1,6 +1,6 @@
 import {colors} from '../collection-actions.js';
 import {tr} from '../i18n.js';
-import {icon} from '../icons.js';
+import {icon,folderIcon} from '../icons.js';
 import {isLater} from '../organize-later.js';
 
 export function colorPicker(){
@@ -13,5 +13,5 @@ export function destinationIcon(collection,space,quick=false){
   const later=quick||isLater(collection);
   const key=later?'orange':accents[collection?.color]||space?.folderColor;
   const tone=Object.hasOwn(tones,key)?tones[key]:tones.gray;
-  return icon(later?'bookmark':'folder').replace('<svg ',`<svg data-symbol="${later?'bookmark':'folder'}" style="color:light-dark(color-mix(in srgb,${tone} 65%,black),${tone})" `);
+  return icon(later?'bookmark':folderIcon(collection||space)).replace('<svg ',`<svg data-symbol="${later?'bookmark':'folder'}" style="color:light-dark(color-mix(in srgb,${tone} 65%,black),${tone})" `);
 }
