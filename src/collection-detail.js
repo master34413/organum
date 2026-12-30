@@ -1,3 +1,5 @@
+import {classify} from './extension/adapters/index.js';
+import {graphEnabled} from './extension/features.js';
 import {folderIcon} from './icons.js';
 import {uiFragment} from './ui-fragment.js';
 import { tr, locale } from './i18n.js';
@@ -7,7 +9,7 @@ import { colors, orderedLinks, sortModes } from './collection-actions.js';
 import { linkTags } from './tags.js';
 import { searchLinks } from './search-index.js';
 import { previewInfo } from './preview-client.js';
-import { linkTint, action, dragHandle, heading, html, iconButton, outbound, quantity, siteIcon, tagChips } from './views.js';
+import { originHint, linkTint, action, dragHandle, heading, html, iconButton, outbound, quantity, siteIcon, tagChips } from './views.js';
 
 const signatures = new WeakMap();
 const retiredCards = new WeakMap();
@@ -19,7 +21,7 @@ function linkRow(library, collection, link) {
     <article class="link-card" ${linkTint(link)} aria-label="${html(link.title)}"><div class="link-card-content link-list-content">
       ${dragHandle('link', link.id, collection.id, tr("Mover {0}", link.title))}${siteIcon(link)}
       <div class="link-list-copy"><h3>${outbound(link, '', 'link-card-title', `title="${html(link.title)}"`)}${html(link.title)}</a></h3>
-        <div class="gallery-list-meta"><span class="link-list-domain" title="${html(host)}">${html(host)}</span>${tagChips(library, link, collection.id)}</div></div>
+        <div class="gallery-list-meta"><span class="link-list-domain" title="${html(host)}">${html(host)}</span>${originHint(link)}${tagChips(library, link, collection.id)}</div></div>
       <div class="link-list-actions">${iconButton(tr("Copiar enlace de {0}", link.title), 'copy-link', link.id, 'copy', `data-collection="${html(collection.id)}"`)}
         ${outbound(link, tr("Abrir {0} en otra pestaña", link.title), 'icon-button')}${icon('arrow')}</a>
         ${iconButton(tr("Acciones de {0}", link.title), 'link-menu', link.id, 'more', `aria-haspopup="true" data-collection="${html(collection.id)}"`)}</div>
@@ -31,7 +33,10 @@ function linkCard(library, collection, link, space) {
     .find(value => typeof value === 'string' && value.trim())?.trim().slice(0, 600) || '';
   const host = domain(link.url);
   const image = previewInfo(link.url);
-  const description = note || image?.description || '';
+  const info=classify(link.url);
+  const handle=info.site==='x.com'&&info.kind==='profile'?new URL(link.url).pathname.split('/')[1]:'';
+  const portrait=image?.hasImage ? `<img data-preview-url="${html(link.url)}" data-preview-version="${image.updatedAt}" alt="" loading="lazy" decoding="async">` : '';
+  const description = note || link.evidence?.description?.value || image?.description || '';
   const date = typeof link.createdAt === 'string' ? new Date(link.createdAt) : null;
   const timestamp = date && Number.isFinite(date.getTime())
     ? `<time datetime="${html(date.toISOString())}" title="${tr("Guardado el {0}", html(dates.format(date)))}">${html(dates.format(date))}</time>` : '';
@@ -40,15 +45,14 @@ function linkCard(library, collection, link, space) {
       <div class="link-card-content link-card-refined">
         ${outbound(link, '', 'gallery-open', `title="${html(link.title)}"`)}
           <span class="gallery-cover" data-pending-cover="${image?.hasImage ? '' : html(link.url)}" aria-hidden="true">
-            ${siteIcon(link)}<span>${html(host)}</span>
-            ${image?.hasImage ? `<img data-preview-url="${html(link.url)}" data-preview-version="${image.updatedAt}" alt="" loading="lazy" decoding="async">` : ''}
+            ${handle ? `<span class="profile-avatar"><strong>${html(handle[0].toUpperCase())}</strong>${portrait}</span><span>@${html(handle)}</span>` : `${siteIcon(link)}<span>${html(host)}</span>${portrait}`}
           </span>
           <span class="gallery-site">${siteIcon(link)}<span>${html(host)}</span></span>
           <span class="link-card-title">${html(link.title)}</span>
         </a>
         ${iconButton(tr("Acciones de {0}", link.title), 'link-menu', link.id, 'more', `aria-haspopup="true" data-collection="${html(collection.id)}"`)}
         ${description && description !== link.title ? `<p class="link-card-notes" title="${html(description)}">${html(description)}</p>` : ''}
-        <div class="gallery-location-tags"><span class="gallery-location" tabindex="0" title="${html(space.name + ' / ' + collection.name)}" aria-label="${html(space.name + ' / ' + collection.name)}">${icon(folderIcon(collection))}<span>${html(space.name)} / ${html(collection.name)}</span></span>${tagChips(library, link, collection.id)}</div>
+        <div class="gallery-location-tags"><span class="gallery-location" tabindex="0" title="${html(space.name + ' / ' + collection.name)}" aria-label="${html(space.name + ' / ' + collection.name)}">${icon(folderIcon(collection))}<span>${html(space.name)} / ${html(collection.name)}</span></span>${originHint(link)}${tagChips(library, link, collection.id)}</div>
         <footer class="link-card-footer">${dragHandle('link', link.id, collection.id, tr("Mover {0}", link.title))}${timestamp}
           <div class="link-card-actions">${iconButton(tr("Copiar enlace de {0}", link.title), 'copy-link', link.id, 'copy', `data-collection="${html(collection.id)}"`)}
           ${outbound(link, tr("Abrir {0} en otra pestaña", link.title), 'icon-button')}${icon('arrow')}</a></div></footer>
@@ -103,7 +107,7 @@ export function renderCollectionDetail(main, library, current, { limit, query = 
       <label class="library-filter">${icon('search')}<input id="library-filter" type="search" aria-label="${tr("Filtrar en {0}", html(collection.name))}" placeholder="${tr("Filtrar en {0}…", html(collection.name))}" value="${html(query)}"></label>
       <div class="collection-detail-filters"><label class="detail-select">${icon('tags')}<span class="sr-only">${tr("Filtrar enlaces de esta colección por etiqueta")}</span><select id="collection-tag-filter"><option value="">${tr("Todas las etiquetas")}</option>${[...tags.values()].sort((a,b) => a.name.localeCompare(b.name, 'es')).map(tag => `<option value="${html(tag.id)}"${selected?.id === tag.id ? ' selected' : ''}>${html(tag.name)}</option>`).join('')}</select></label>
       ${action(sortModes[collection.sortMode] || sortModes.manual, 'sort-collection', { id: collection.id, image: 'sort', small: true })}
-      <div class="detail-view-toggle" role="group" aria-label="${tr("Vista de enlaces")}">${['cards','list'].map(mode => `<button type="button" data-action="set-collection-view" data-id="${mode}" aria-label="${mode === 'cards' ? tr("Galería") : tr("Vista de lista")}" title="${mode === 'cards' ? tr("Galería") : tr("Lista")}" aria-pressed="${view === mode}">${icon(mode === 'cards' ? 'grid' : 'list')}</button>`).join('')}</div></div></div>
+      <div class="detail-view-toggle" role="group" aria-label="${tr("Vista de enlaces")}">${['cards','list'].map(mode => `<button type="button" data-action="set-collection-view" data-id="${mode}" aria-label="${mode === 'cards' ? tr("Galería") : tr("Vista de lista")}" title="${mode === 'cards' ? tr("Galería") : tr("Lista")}" aria-pressed="${view === mode}">${icon(mode === 'cards' ? 'grid' : 'list')}</button>`).join('')}${graphEnabled?`<button type="button" data-action="graph" data-id="${html(collection.id)}" aria-label="${tr('Vista gráfica')}" title="${tr('Vista gráfica')}">${icon('layers')}</button>`:''}</div></div></div>
       <div data-detail-part="quick" data-quick-slot="${html(collection.id)}"></div>
       <div class="empty" data-detail-part="empty"${items.length ? ' hidden' : ''}>
         <span class="empty-icon">${icon('link')}</span><h2>${filtered ? tr("No hay coincidencias") : tr("Esta colección está lista para tus enlaces")}</h2>

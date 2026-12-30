@@ -1,5 +1,5 @@
 import {uiFragment} from './ui-fragment.js';
-import {spacePage,collectionCardBody} from './views.js';
+import {spacePage,collectionCardBody,card as cardMarkup} from './views.js';
 import {findCollection} from './library.js';
 
 const signatures=new WeakMap();
@@ -40,6 +40,22 @@ function card(current,next,library){
     for(const selector of ['.collection-foot']){const old=oldBody.querySelector(selector),fresh=nextBody.querySelector(selector);if(old?.outerHTML!==fresh?.outerHTML){if(old)old.replaceWith(fresh);else oldBody.append(fresh);}}
   }else if(nextBody.firstElementChild){oldBody.replaceChildren(...nextBody.childNodes);}
 }
+// Reuse the existing row reconciliation and pagination for a local, same-card reorder.
+export function refreshReorderedCard(main, library, spaceId, collectionId, collapsed) {
+  if (main?.dataset.spaceScope !== library.id+'/'+spaceId+'/cards') return false;
+  const grid = main.querySelector('.collections');
+  const node = grid && [...grid.children].find(el => el.dataset.collectionCard === collectionId);
+  if (!node || collapsed.has(collectionId)) return false;
+  const found = findCollection(library, collectionId);
+  if (found?.space.id !== spaceId) return false;
+  const markup = cardMarkup(library, found.space, found.collection, false, grid.dataset.spaceSort==='manual', 'cards');
+  const region = node.querySelector('.card-links');
+  const top = region?.scrollTop;
+  card(node, uiFragment(markup).firstElementChild, library);
+  if (region) region.scrollTop = top;
+  return true;
+}
+
 export function renderSpacePage(main,space,collapsed,orgId,limit,library,view='cards',page=0){
   const template=document.createElement('template');template.content.replaceChildren(uiFragment(spacePage(space,collapsed,orgId,limit,library,view,page)));
   const scope=`${orgId}/${space.id}/${view}`,old=main.querySelector('.collections'),next=template.content.querySelector('.collections');

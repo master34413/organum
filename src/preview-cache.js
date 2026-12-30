@@ -35,7 +35,17 @@ export async function savePreview(record) {
   const db = await connect();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('images', 'readwrite'), store = tx.objectStore('images');
-    store.put({ ...record, updatedAt: Date.now(), size: record.blob?.size || 0 });
+    // Compare inside the transaction so a slow screenshot cannot replace a better cover.
+    const current=store.get(record.url);
+    current.onsuccess=()=>{
+      const prior=current.result;
+      const keep=prior?.blob&&(!record.blob||(prior.imageEvidence?.score??60)>(record.imageEvidence?.score??60)||
+        record.imageEvidence?.source==='screenshot');
+      const next=keep?{...record,blob:prior.blob,imageEvidence:prior.imageEvidence}:record;
+      store.put({...next,updatedAt:Date.now(),size:next.blob?.size||0});
+      trim();
+    };
+    function trim(){
     const rows = [], request = store.index('updatedAt').openCursor();
     request.onsuccess = () => {
       const cursor = request.result;
@@ -46,6 +56,7 @@ export async function savePreview(record) {
         store.delete(row.url); bytes -= row.size; count--;
       }
     };
+    }
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
   });

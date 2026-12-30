@@ -31,3 +31,16 @@ test('covers from link, itemprop, YouTube and same-origin favicon',()=>{
   assert.equal(previewMetadata('','https://www.youtube.com/watch?v=abcdefghijk').image,'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
   assert.equal(previewMetadata('','https://notyoutube.com/watch?v=abcdefghijk').image,'');
 });
+
+test('artwork belongs to the selected product and excludes tracking, logos and unrelated entities',()=>{
+  const images=[],sources=new Map();
+  const html='<meta property="og:image" content="/logo.png"><meta name="twitter:image" content="/alternate.jpg">'+
+    '<script type="application/ld+json">{"@graph":[{"@type":"Product","url":"/other","image":"/wrong.jpg"},{"@type":"Product","url":"/item","image":["/pixel.gif","/right.webp"]}]}</script>';
+  previewMetadata(html,'https://example.org/item',images,sources);
+  assert.deepEqual(images,['https://example.org/right.webp','https://example.org/alternate.jpg']);
+  assert.deepEqual(sources.get(images[0]),{source:'structured',score:90});
+});
+test('favicon prefers same-origin 32px raster over tiny or external artwork',()=>{
+  const html='<link rel="icon" sizes="16x16" href="/small.png"><link rel="icon" sizes="32x32" href="https://cdn.example.org/f.png"><link rel="icon" sizes="32x32" href="/right.png">';
+  assert.equal(previewMetadata(html,'https://example.org/').favicon,'https://example.org/right.png');
+});

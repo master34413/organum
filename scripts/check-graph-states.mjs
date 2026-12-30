@@ -1,0 +1,147 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {readFileSync,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {emptyWorkspace} from '../src/organizations.js';
+import {parseImport,planWorkspaceImport} from '../src/imports.js';
+
+const out='test/validation';
+mkdirSync(out,{recursive:true});mkdirSync('.tmp',{recursive:true});
+const ctx=await chromium.launchPersistentContext(mkdtempSync(resolve('.tmp/states-')),{
+  channel:'chrome',headless:true,locale:'es-ES',viewport:{width:1440,height:900},
+  ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging']});
+const errors=[],shots=[];
+ctx.setDefaultTimeout(7000);
+try{
+  const cdp=await ctx.browser().newBrowserCDPSession();
+  const {id}=await cdp.send('Extensions.loadUnpacked',{path:resolve(process.argv[2]||'dist-extension')});
+  const root='chrome-extension://'+id;
+  const page=await ctx.newPage();
+  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message);});
+  const $=s=>page.locator(s),click=s=>$(s).first().click();
+  const shot=async name=>{
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await page.screenshot({path:out+'/'+name+'.png'});
+    shots.push(name);console.log(name);
+  };
+  await page.goto(root+'/popup.html');
+  await $('.collector-trigger').waitFor();
+  const ws=planWorkspaceImport(emptyWorkspace(),parseImport(readFileSync('test/organum-synthetic.json','utf8'))).next;
+  const org=ws.organizations[0], c=org.spaces[1].collections.find(c=>c.links.length), notebook=c.links[0];
+  org.tags[0].name='Obsidian';
+  notebook.url='https://github.com/example/notebook-navigator';
+  c.links[1].url='https://lucide.dev/';c.links[2].url='https://excalidraw.com/';
+  for(const [i,link] of c.links.entries())link.references[0].url='https://reddit.com/r/ObsidianMD/comments/abc/tools/comment'+i+'/';
+  const route=root+'/index.html#org/'+org.id+'/collection/'+c.id;
+  async function seed(workspace,theme='dark',lang='es'){
+    await page.evaluate(({workspace,theme,lang})=>new Promise((resolve,reject)=>{
+      localStorage.setItem('organum-language',lang);localStorage.setItem('enlaces:theme',theme);
+      const req=indexedDB.open('enlaces-local');
+      req.onsuccess=()=>{const db=req.result,tx=db.transaction('library','readwrite');tx.objectStore('library').put(workspace,'main');
+        tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};
+    }),{workspace,theme,lang});
+    await page.goto(root+'/popup.html');
+    await page.goto(route);
+    await $('.nav-link[data-action=graph]').waitFor();
+  }
+  const overview=async()=>{
+    await click('.nav-link[data-action=graph]');
+    await $('.graph-stage button,.empty-map').first().waitFor();
+  };
+  const close=async()=>{await click('.wide [data-close]');await $('.wide').waitFor({state:'detached'});};
+  const details=()=>click('.origin-hint[data-id="'+notebook.id+'"]');
+  const local=async()=>{
+    await details();await click('[data-map]');await $('.graph-stage button').first().waitFor();
+    assert.equal(await $('.graph-stage button').count(),5);
+  };
+  await seed(ws);
+  await $('.origin-hint').first().waitFor();await shot('card');
+  await details();await shot('01');await click('.drawer [data-close]');
+  await local();await shot('04');
+  await click('[data-detail]');await shot('05');await page.keyboard.press('Escape');
+  await click('[data-source]');await shot('06');
+  await click('.origin-routes [data-kind=source]');assert.equal(await $('.thread-row').count(),3);await shot('07');
+  await click('[data-back]');await click('[data-back]');
+  await click('[data-filters]');
+  for(const [field,value] of [['host','github.com'],['source','reddit.com'],['tag',org.tags[0].id]])await $('[data-field='+field+']').selectOption(value);
+  assert.equal(await $('.neighbors button').count(),1);await shot('08');
+  await click('[data-reset]');await $('[data-kind-filter=tag]').uncheck();
+  assert.equal(await $('.graph-stage button').count(),3);await shot('09');
+  await click('[data-reset]');await click('[data-done]');
+  await click('[data-history]');await shot('11');await click('[data-back]');
+  await click('[data-list]');await $('.neighbors button').first().focus();await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),'1');await shot('15');
+  await click('[data-list]');await $('.core').focus();await shot('16');
+  await page.keyboard.press('Shift+F10');await $('.node-menu').waitFor();await shot('19');await page.keyboard.press('Escape');
+  await click('[data-isolate]');assert.equal(await $('.graph-stage button').count(),5);await shot('17');
+  await click('[data-back]');await click('[data-full]');await shot('21');await click('[data-full]');
+  await click('[data-plus]');await click('[data-plus]');
+  await click('[data-filters]');await $('[data-field=kind]').selectOption('tag');await click('[data-done]');
+  const neighbor=$('.graph-stage button').first();await neighbor.focus();await page.keyboard.press('Enter');
+  await click('[data-back]');
+  assert.equal(await $('output').last().innerText(),'150 %');
+  assert.equal(await $('[data-field=kind]').inputValue(),'tag');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),'0');
+  assert.match(await $('.wide h3').innerText(),/Notebook Navigator/);
+  await shot('23');await click('[data-filters]');await click('[data-reset]');await click('[data-done]');
+  const search=$('.wide input[type=search]');
+  await search.fill('Notebook');await shot('18');
+  await search.fill('missing');await shot('14-search');await close();
+  await click('.detail-view-toggle [data-action=graph]');await $('.graph-stage button').first().waitFor();
+  assert.equal(await $('.graph-stage button').count(),3);await shot('10');await close();
+  await seed(ws,'light','en');await local();await shot('13');
+  const session=await ctx.newCDPSession(page);
+  const {nodes}=await session.send('Accessibility.getFullAXTree');
+  const buttons=nodes.filter(n=>n.role.value==='button'&&!n.ignored);
+  const unnamed=buttons.filter(n=>!n.name?.value).length;
+  console.log('AX',buttons.length,unnamed);
+  assert.ok(buttons.length>=5);assert.equal(unnamed,0);
+  const zoom=await page.evaluate(async()=>{
+    const {id}=await chrome.tabs.getCurrent();
+    await chrome.tabs.setZoom(id,2);
+    return chrome.tabs.getZoom(id);
+  });
+  assert.equal(zoom,2);
+  await page.waitForFunction(()=>innerWidth<=720);
+  await shot('zoom-en');
+  assert.ok(await $('.wide').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.evaluate(async()=>chrome.tabs.setZoom((await chrome.tabs.getCurrent()).id,1));
+  await close();
+  await page.setViewportSize({width:640,height:440});await local();await shot('narrow-en');
+  assert.equal(await $('.wide').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await close();
+  await page.setViewportSize({width:1440,height:900});
+  const extra=structuredClone(ws),refs=extra.organizations[0].spaces[1].collections.find(c=>c.links.length).links[0].references;
+  for(let i=0;i<4;i++)refs.push({...refs[0],url:'https://source.example/'+i+'/'+'a'.repeat(150)});
+  await seed(extra);await details();await shot('six');
+  assert.equal(await $('.drawer article').count(),6);
+  await $('.drawer [data-remove]').last().focus();
+  assert.equal(await $('.drawer footer').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);
+  await shot('six-scroll');
+  await page.setViewportSize({width:360,height:640});
+  await $('.drawer [data-remove]').last().scrollIntoViewIfNeeded();
+  await shot('panel-narrow');
+  assert.ok(await $('.drawer').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1440,height:900});
+  const isolated=structuredClone(ws);delete isolated.organizations[0].spaces[1].collections.find(c=>c.links.length).links[0].references;
+  await seed(isolated);await details();await click('[data-map]');await click('[data-source]');await $('.empty-map').waitFor();await shot('14-isolated');await close();
+  await seed(emptyWorkspace());if(await $('.welcome[open]').count())await click('.welcome [value=skip]');await overview();await shot('14-empty');await close();
+  const large=emptyWorkspace(),big=large.organizations[0];
+  big.tags=[{id:'shared',name:'Notas'}];
+  big.spaces=['Investigación','Lecturas','Diseño','Recursos','Trabajo'].map((name,i)=>({name,id:'s'+i,collections:[]}));
+  const groups=Array.from({length:177},(_,i)=>{
+    const collection={name:i===0?'Herramientas para notas':'Colección '+i,id:'c'+i,links:[]};
+    big.spaces[i%5].collections.push(collection);return collection;
+  });
+  for(let i=0;i<30000;i++)groups[i%177].links.push({id:'l'+i,title:i?'Tool '+i:'Notebook Navigator',url:'https://tools.example/'+i,tagIds:['shared']});
+  await seed(large);await overview();await shot('12');
+  assert.equal(await $('.plot b').count(),177);
+  await $('.plot button').first().focus();await shot('22');
+  assert.equal(await $('.plot button').count(),5);
+  await click('[data-plus]');await shot('03');await click('[data-plus]');await click('[data-plus]');await shot('20');
+  assert.match(await $('.wide h3').textContent(),/Notebook/);
+  await close();
+  for(const group of groups)group.links=group.links.filter(l=>Number(l.id.slice(1))<65);
+  await seed(large);await overview();await shot('02');
+  assert.deepEqual(errors,[]);
+  writeFileSync(out+'/states.json',JSON.stringify({browser:ctx.browser().version(),shots,errors,zoom,buttons:buttons.length,unnamed},null,2));
+}finally{await ctx.close();}

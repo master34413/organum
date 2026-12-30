@@ -1,0 +1,72 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {mkdirSync,mkdtempSync,writeFileSync,readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {emptyWorkspace,makeOrganization} from '../src/organizations.js';
+import {ensureCaptureInbox} from '../src/organize-later.js';
+
+mkdirSync('.tmp/organizer',{recursive:true});
+const extension=resolve('dist-extension');
+const context=await chromium.launchPersistentContext(mkdtempSync(resolve('.tmp/organizer/profile-')),{...(process.env.EXTENSION_CHROMIUM?{executablePath:process.env.EXTENSION_CHROMIUM}:{channel:'chromium'}),headless:true,args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+const report={layouts:[]};
+try{
+  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker'),root=`chrome-extension://${new URL(worker.url()).host}`;
+  await context.route('https://**/*',route=>route.fulfill({contentType:'image/png',body:readFileSync('public/icons/icon-16.png')}));
+  const page=await context.newPage();await page.setViewportSize({width:1440,height:900});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`${root}/index.html`);await page.locator('h1').waitFor();
+  const make=(count)=>{
+    const workspace=emptyWorkspace(),org=workspace.organizations[0],inbox=ensureCaptureInbox(org).collection;
+    org.tags=[{id:'reading',name:'Lectura',color:'azul'}];
+    inbox.links=Array.from({length:count},(_,i)=>({id:`pending-${i}`,title:i===2?'Una referencia con un título deliberadamente largo para comprobar que todos los controles siguen accesibles':'Referencia '+i,url:`https://example.org/${i}`,createdAt:'2026-12-10T12:00:00Z',tagIds:['reading'],meta:{description:'Conservar'}}));
+    org.pinnedLinkIds=count?['pending-0']:[];
+    org.spaces[0].collections.push({id:'paper',name:'Papelería',links:[]});
+    workspace.organizations.push(makeOrganization('Otra organización','work'));
+    return workspace;
+  };
+  async function store(workspace){await page.evaluate(async workspace=>{
+    localStorage.setItem('enlaces:sidebar-collapsed','true');localStorage.setItem('enlaces:organization',workspace.organizations[0].id);
+    await new Promise((resolve,reject)=>{const r=indexedDB.open('enlaces-local');r.onsuccess=()=>{const db=r.result,t=db.transaction('library','readwrite');t.objectStore('library').put(workspace,'main');t.oncomplete=()=>{db.close();resolve()};t.onabort=()=>reject(t.error)};r.onerror=()=>reject(r.error)});
+  },workspace);}
+  const read=()=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open('enlaces-local');r.onsuccess=()=>{const db=r.result,t=db.transaction('library'),q=t.objectStore('library').get('main');q.onsuccess=()=>resolve(q.result);t.oncomplete=()=>db.close()};r.onerror=()=>reject(r.error)}));
+  const reload=async count=>{await store(make(count));await page.goto(`${root}/index.html#org/biblioteca-personal/later`);await page.reload();await page.locator('.organizer').waitFor();if(count>1)await page.locator('[data-org-action=select-mode]').click();};
+  const openMove=async()=>{await page.locator('[data-org-action=move-selected]').click();await page.locator('.organizer-dialog[open]').waitFor();};
+  const fixture=make(10),pending=ensureCaptureInbox(fixture.organizations[0]).collection.links;
+  pending.slice(0,7).forEach((item,i)=>item.quickGroup={kind:i<4?'tabs':'selection',id:i<4?'testgroup01':'testgroup02'});
+  pending[0].url='https://github.com/example/test';
+  fixture.organizations[0].spaces[0].collections.find(c=>c.id==='paper').links.push({...pending[0],id:'copy',quickGroup:undefined});
+  await store(fixture);
+  await page.goto(root+'/index.html#org/biblioteca-personal/later');await page.reload();
+  const action=name=>page.locator('[data-org-action="'+name+'"]').click({timeout:4000});
+  await page.locator('.quick-batch').first().waitFor({timeout:5000});
+  await page.screenshot({path:'.tmp/organizer/groups.png'});
+  page.setDefaultTimeout(4000);
+  const batch=page.locator('.quick-batch').filter({hasText:'Referencia 1'}).first();
+  await batch.screenshot({path:'.tmp/organizer/card10.png'});
+  await batch.locator('.batch-open').click();
+  await page.locator('.quick-items input').first().check();
+  await page.locator('.quick-items input').nth(1).check();
+  await page.locator('.quick-detail').screenshot({path:'.tmp/organizer/detail10.png'});
+  await page.locator('.quick-detail footer .primary').click();
+  const dialog=page.locator('.organizer-dialog:not(.quick-detail)[open]');
+  await dialog.locator('[name=newName]').fill('Prueba rápida');
+  await dialog.screenshot({path:'.tmp/organizer/form10.png'});
+  await dialog.locator('[type=submit]').click();
+  await page.locator('a[href*="/collection/"]').filter({hasText:/Ir a la colección|Go to collection/}).waitFor();
+  const target=async()=> (await read()).organizations[0].spaces[0].collections.find(c=>c.name==='Prueba rápida');
+  assert.equal((await target()).links.length,2);
+  await page.locator('[data-action=undo]').click();
+  await page.waitForTimeout(200);
+  assert.equal(await target(),undefined);
+  await batch.locator('[data-existing]').click();
+  await dialog.locator('[value=paper]').check();
+  assert.match(await dialog.locator('[type=submit]').innerText(),/3/);
+  await dialog.locator('[type=submit]').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal((await read()).organizations[0].spaces[0].collections.find(c=>c.id==='paper').links.length,4);
+  await action('list');
+  await page.setViewportSize({width:375,height:720});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  assert.deepEqual(errors,[]);
+  console.log('OK partial creation, undo, duplicate skipping, narrow list');
+}finally{await context.close()}

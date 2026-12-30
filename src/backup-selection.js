@@ -48,7 +48,7 @@ function subset(source, i, keys) {
 
 export function selectionBackup(workspace, keys) {
   const organizations=workspace.organizations.map((o,i)=>subset(o,i,keys)).filter(Boolean);
-  if (!organizations.length) throw new Error(tr("Selecciona al menos una organización, espacio o colección."));
+  if (!organizations.length) throw new Error(tr("Selecciona al menos una biblioteca, espacio o colección."));
   return exportWorkspace({organizations});
 }
 

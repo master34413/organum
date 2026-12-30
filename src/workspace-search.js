@@ -1,7 +1,7 @@
 import { tr } from './i18n.js';
 import { foldSearch, searchEntries, searchLinks } from './search-index.js';
 
-export const searchTypes = { all: tr("Todo"), link: tr("Enlaces"), tag: tr("Etiquetas"), collection: tr("Colecciones"), space: tr("Espacios"), organization: tr("Organizaciones") };
+export const searchTypes = { all: tr("Todo"), link: tr("Enlaces"), tag: tr("Etiquetas"), collection: tr("Colecciones"), space: tr("Espacios"), organization: tr("Bibliotecas") };
 
 // Search a snapshot in small batches. Callers abort obsolete queries before
 // replacing results; no second persistent copy of the library is created.
@@ -38,7 +38,7 @@ export async function searchWorkspace(workspace, query, { scope = 'all', signal,
     for (let offset = 0; offset < links.length; offset += 400) {
       check();
       for (const { link, space, collection } of searchLinks(org, query.replace(/(^|\s)#(?=\S)/g, '$1'), links.slice(offset, offset + 400))) {
-        push('link', link.id, link.title, `${org.name} / ${space.name} / ${collection.name}`, { url: link.url });
+        push('link', link.id, link.title, `${org.name} / ${space.name} / ${collection.name}`, { url: link.url, ...(link.references?.length?{sources:link.references.map(r=>new URL(r.url).hostname)}:{}) });
       }
       await new Promise((resolve) => setTimeout(resolve, 0));
     }

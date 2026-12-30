@@ -5,6 +5,8 @@
 
 <h1 align="center">Your bookmarks, one new tab away.</h1>
 
+**[1.22.7 · Select the link, return to the source](updates/1.22.7/README.md)**
+
 <p align="center">Save open tabs into collections and search them from your keyboard.<br>Free and open source. Stored in your browser. No account required.</p>
 
 <p align="center">
@@ -25,7 +27,7 @@
 
 ## Quick save
 
-Press **Alt + Shift + O** on a web page, type part of a collection name and select a result. Confirm with **Save**. The page stays open. Use **Alt + Shift + S** for the toolbar popup instead. You can reassign both shortcuts in your browser’s extension settings.
+Press **Alt + Shift + O** for the dock or **Alt + Shift + S** to save the current page. Choose a collection and confirm with **Save**. You can reassign both shortcuts in your browser’s extension settings.
 
 <p align="center"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="media/quick-save.png">
@@ -37,7 +39,7 @@ Press **Alt + Shift + O** on a web page, type part of a collection name and sele
 | Browser | How to install |
 | --- | --- |
 | Firefox for desktop | Install the signed extension from Firefox Add-ons. |
-| Zen | Install from Firefox Add-ons. If Zen keeps its own new tab, open the library from the Organum toolbar popup. |
+| Zen | Install from Firefox Add-ons. If Zen keeps its own new tab, open the library using the arrow in the dock. |
 | Chrome, Helium, Brave | [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/organum-%E2%80%94-new-tab-tab-man/bbodkciibchdagaiomlfleeniodbldjj) for automatic updates. |
 
 ### Switching from the GitHub ZIP
@@ -96,7 +98,7 @@ Organum stores links locally in IndexedDB and uses no account, library sync or u
 
 **Can I move my library to another browser?** Export a JSON backup and import it in the other profile. Changes stay separate after import.
 
-**Why doesn’t the picker open on some pages?** Browsers restrict extensions on internal pages and extension stores. Open the toolbar popup or paste the page address in Organum.
+**Why doesn’t the picker open on some pages?** Browsers restrict extensions on internal pages and extension stores. Open Organum from the toolbar to access your library.
 
 **How do I update a manual installation?** Back up your library, replace the files in the original folder and reload the extension. Keep the original installation.
 

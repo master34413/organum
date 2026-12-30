@@ -312,3 +312,15 @@
 #capture-form .capture-page h2{-webkit-line-clamp:1}
 #capture-form[data-duplicate] .capture-page{display:none}
 #capture-form:not([data-capture-mode=window]) .capture-footer{gap:3px}
+.capture-segments:has(.collector-trigger) :is(label,.collector-trigger) {
+  flex:1 1 0; min-inline-size:0; gap:2px; padding:2px;
+  font-size:11px; line-height:1.2; min-block-size:30px;
+}
+.capture-segments .collector-trigger {
+  color:var(--capture-option-text); border:1px solid transparent;
+  background:transparent; border-radius:8px; cursor:pointer;
+}
+.capture-segments .collector-trigger:hover { background:var(--canvas); }
+
+.capture-segments:has(.dock-trigger){flex-wrap:wrap}
+.capture-segments:has(.dock-trigger) .dock-trigger{flex:1 0 100%;background:var(--capture-selected);font-weight:600}

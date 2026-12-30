@@ -16,6 +16,13 @@ import { tagColor } from './tag-colors.js';
 import { captureInbox, isLater } from './organize-later.js';
 import { orderedCollections, sortableCollections, spaceSortMode, spaceSortModes } from './space-order.js';
 
+import { graphEnabled } from './extension/features.js';
+export function originHint(link) {
+  const refs=link.references||[];
+  const sites=[...new Set(refs.map(r=>domain(r.url)))].map(s=>s==='reddit.com'?'Reddit':s==='x.com'?'X':s);
+  const label=sites.length===2?sites.join(' · '):refs.length?sites[0]+(refs.length>1?' +'+(refs.length-1):''):tr('Origen');
+  return `<button type="button" class="origin-hint" data-action="origins" data-id="${html(link.id)}" aria-label="${tr('Descubierto en')} · ${html(link.title)} · ${html(label)}">${icon('link')}<span>${html(label)}</span></button>`;
+}
 const count = new Intl.NumberFormat(locale);
 const plural = new Intl.PluralRules(locale);
 export const quantity = (value, one, many = `${one}s`) => `${count.format(value)} ${plural.select(value) === 'one' ? one : many}`;
@@ -52,27 +59,27 @@ export function organizationSwitcher(organizations, activeId) {
       ${current ? `<span class="organization-status">${tr("{0}Activa", icon('check'))}</span>` : icon('chevron')}
     </button></li>`;
   }).join('');
-  return `<header class="dialog-header"><div><span class="organization-eyebrow">${tr("TUS BIBLIOTECAS")}</span><h2 id="dialog-title">${tr("Organizaciones")}</h2>
+  return `<header class="dialog-header"><div><span class="organization-eyebrow">${tr("TUS BIBLIOTECAS")}</span><h2 id="dialog-title">${tr("Bibliotecas")}</h2>
     <p>${tr("Un lugar para cada proyecto.")}</p></div>${iconButton(tr("Cerrar diálogo"), 'close-dialog', null, 'close')}</header>
-    <label class="organization-search">${icon('search')}<input type="search" id="organization-filter" placeholder="${tr("Buscar organización…")}" aria-label="${tr("Buscar organización")}"></label>
+    <label class="organization-search">${icon('search')}<input type="search" id="organization-filter" placeholder="${tr("Buscar biblioteca…")}" aria-label="${tr("Buscar biblioteca")}"></label>
     <ul class="organization-options">${rows}</ul>
-    <p class="organization-no-results" hidden>${tr("No hay organizaciones con ese nombre.")}</p>
-    <footer class="dialog-actions"><small>${tr("Bibliotecas locales · En este dispositivo")}</small>${action(tr("Nueva organización"), 'create-org', { image: 'plus', style: 'primary' })}</footer>`;
+    <p class="organization-no-results" hidden>${tr("No hay bibliotecas con ese nombre.")}</p>
+    <footer class="dialog-actions"><small>${tr("Bibliotecas locales · En este dispositivo")}</small>${action(tr("Nueva biblioteca"), 'create-org', { image: 'plus', style: 'primary' })}</footer>`;
 }
 
 export function shell(library, route, query, organizations) {
   const pins = pinnedEntries(library);
   const activeSpace = route.kind === 'collection' ? findCollection(library, route.id)?.space.id : route.id;
   const href = (kind, id) => organizationRoute(library.id, kind, id);
-  const switchLabel = tr("Cambiar organización: {0}", library.name);
+  const switchLabel = tr("Cambiar biblioteca: {0}", library.name);
   const totalLinks = library.spaces.reduce((sum, space) => sum + space.collections.reduce((total, collection) => total + collection.links.length, 0), 0);
   const shortcuts = organizations.map((org) => `<button class="org-shortcut" data-folder-color="${validSpaceColor(org.railColor) ? org.railColor : 'gray'}" type="button" ${data('activate-org', org.id)}
     aria-label="${html(tr("Cambiar a {0}", org.name))}" title="${html(org.name)}"${org.id === library.id ? ' aria-current="true"' : ''}>
     <span aria-hidden="true">${html(initials(org.name))}</span></button>`).join('');
-  return `<nav class="org-rail" aria-label="${tr("Organizaciones")}">
-    <span class="org-rail-label" aria-hidden="true" title="${tr("Organizaciones")}">${icon('layers')}</span>
+  return `<nav class="org-rail" aria-label="${tr("Bibliotecas")}">
+    <span class="org-rail-label" aria-hidden="true" title="${tr("Bibliotecas")}">${icon('layers')}</span>
     <div class="org-shortcuts">${shortcuts}</div>
-    ${iconButton(tr("Crear organización"), 'create-org', null, 'plus', 'aria-haspopup="dialog"')}
+    ${iconButton(tr("Crear biblioteca"), 'create-org', null, 'plus', 'aria-haspopup="dialog"')}
   </nav>
   <button type="button" class="nav-backdrop" data-action="toggle-nav" aria-label="${tr("Cerrar navegación")}" tabindex="-1"></button>
   <aside class="rail" id="navegacion" aria-label="${tr("Navegación de biblioteca")}">
@@ -93,6 +100,7 @@ export function shell(library, route, query, organizations) {
       </section>
       <p class="nav-section-label">${tr("Biblioteca")}</p>
       ${nav(tr("Resumen"), href('dashboard'), 'dashboard', route.kind === 'dashboard')}
+      ${graphEnabled?`<button class="nav-link" data-action="graph">${icon('layers')}<span class="nav-label">${tr('Vista gráfica')}</span></button>`:''}
       ${nav(tr("Todos los enlaces"), href('all'), 'link', route.kind === 'all', totalLinks)}
       ${nav(tr("Etiquetas"), href('tags'), 'tags', ['tags', 'tag', 'untagged'].includes(route.kind), library.tags?.length || 0)}
       ${nav(tr("Organizar después"), href('later'), 'bookmark', route.kind === 'later', captureInbox(library).collection?.links.length || 0)}
@@ -169,7 +177,7 @@ export function linkTint(link) {
 function previewLink(library, collectionId, link) {
   return `<div class="card-link-row" ${linkTint(link)} data-link-id="${html(link.id)}" data-collection="${html(collectionId)}">${dragHandle('link', link.id, collectionId, tr("Mover {0}", link.title))}<div class="card-link-copy">${outbound(link, '', 'preview-link')}
     ${siteIcon(link)}<span class="preview-link-text"><strong title="${html(link.title)}">${html(link.title)}</strong>
-    <span class="domain" title="${html(domain(link.url))}">${html(domain(link.url))}</span></span></a>${cardTags(library, collectionId, link)}</div>
+    <span class="domain" title="${html(domain(link.url))}">${html(domain(link.url))}</span></span></a>${originHint(link)}${cardTags(library, collectionId, link)}</div>
     ${iconButton(tr("Copiar enlace: {0}", link.title), 'copy-link', link.id, 'copy', `data-collection="${html(collectionId)}"`)}
     ${iconButton(tr("Acciones de {0}", link.title), 'link-menu', link.id, 'more', `aria-haspopup="true" data-collection="${html(collectionId)}"`)}</div>`;
 }
@@ -203,7 +211,7 @@ function addToCollection(collection) {
   return action(label, 'quick-open', {image:'plus', id:collection.id, style:'quiet', small:true});
 }
 
-function card(library, space, collection, collapsed, manual, view) {
+export function card(library, space, collection, collapsed, manual, view) {
   const header = view === 'header';
   const id = escapedId(collection.id);
   const length = collection.links.length;
@@ -218,8 +226,8 @@ function card(library, space, collection, collapsed, manual, view) {
       ${header && length > 12 ? `<a class="header-all" href="${url}" aria-label="${tr("Ver los {0} enlaces de {1}", count.format(length), html(collection.name))}">${tr("Ver los {0} enlaces {1}", count.format(length), icon('chevron'))}</a>` : ''}
       ${header ? addToCollection(collection) : ''}
       ${length && extension?.runtime?.id && extension?.tabs?.create ? iconButton(tr("Abrir {0} de {1} en pestañas nuevas", quantity(length,tr("enlace")), collection.name), 'open-collection-links', collection.id, 'arrow') : ''}
-      ${iconButton(`${collapsed ? tr("Expandir") : tr("Contraer")} ${collection.name}`, 'toggle-collection', collection.id, 'down', `data-motion-chevron aria-expanded="${!collapsed}" aria-controls="${id}"`)}
       ${length > 1 ? iconButton(tr("Orden: {0}. Ordenar {1}", sortModes[collection.sortMode] || 'Manual', collection.name), 'sort-collection', collection.id, 'sort') : ''}
+      ${iconButton(`${collapsed ? tr("Expandir") : tr("Contraer")} ${collection.name}`, 'toggle-collection', collection.id, 'down', `data-motion-chevron aria-expanded="${!collapsed}" aria-controls="${id}"`)}
       ${!isInbox ? iconButton(tr("Acciones de {0}", collection.name), 'collection-menu', collection.id, 'more', 'aria-haspopup="true"') : ''}
     </header>
     <div id="${id}" class="card-body" ${collapsed ? 'hidden' : ''}>
@@ -259,7 +267,7 @@ export function rowBody(collection, library, header = false) {
         <span class="row-title">${html(link.title)}</span>
         <span class="row-domain" title="${html(domain(link.url))}">${html(domain(link.url))}</span>
       </a>
-      ${cardTags(library, collection.id, link)}
+      ${originHint(link)}${cardTags(library, collection.id, link)}
       </div>
       ${iconButton(tr("Copiar enlace: {0}", link.title), 'copy-link', link.id, 'copy', attrs)}
       ${iconButton(tr("Acciones de {0}", link.title), 'link-menu', link.id, 'more', `aria-haspopup="true" ${attrs}`)}
@@ -318,7 +326,7 @@ export function listPage(library, route, query, limit) {
   const showPath = !current || Boolean(filter);
   const rows = items.slice(0, limit).map(({ link, space, collection }) => `
     <tr ${linkTint(link)} data-link-id="${html(link.id)}" data-collection="${html(collection.id)}">
-      <td><div class="table-link-content">${current && !filter ? dragHandle('link', link.id, collection.id, tr("Mover {0}", link.title)) : ''}${outbound(link, '', 'table-title')}${siteIcon(link)}<span>${html(link.title)}</span></a>${tagChips(library, link, collection.id)}</div></td>
+      <td><div class="table-link-content">${current && !filter ? dragHandle('link', link.id, collection.id, tr("Mover {0}", link.title)) : ''}${outbound(link, '', 'table-title')}${siteIcon(link)}<span>${html(link.title)}</span></a>${originHint(link)}${tagChips(library, link, collection.id)}</div></td>
       <td class="domain">${html(domain(link.url))}</td>
       ${showPath ? `<td class="path"><a href="${organizationRoute(library.id, 'collection', collection.id)}">${html(space.name)} / ${html(collection.name)}</a></td>` : ''}
       <td><div class="row-actions">${outbound(link, tr("Abrir {0} en otra pestaña", link.title), 'icon-button')}${icon('arrow')}</a>
@@ -341,28 +349,40 @@ export function tagsPage(library,query='',limit=60,state={}) {
     .sort((a,b)=>(state.alpha?0:b.links.length-a.links.length)||a.name.localeCompare(b.name,locale));
   const chosen=(state.ids || []).map(id=>index.tags.get(id)).filter(Boolean);
   const ids=new Set(chosen.map(tag=>tag.id));
-  const results=chosen.length
+  const first=!index.tags.size, bare=first||state.bare;
+  const entries=allLinks(library);
+  const results=bare?index.untagged:chosen.length
     ? chosen[0].links.filter(({link})=>chosen.every(tag=>link.tagIds.includes(tag.id)))
-    : allLinks(library).filter(({link})=>link.tagIds?.some(id=>index.tags.has(id)));
-  const intro=heading(tr('Etiquetas'),quantity(index.tags.size,tr('etiqueta')),action(tr('Crear etiqueta'),'create-tag',{image:'plus',style:'primary'}));
-  return intro+`<div class="tag-browser"><section class="tag-directory">
+    : entries.filter(({link})=>link.tagIds?.some(id=>index.tags.has(id)));
+  const t=(es,en)=>locale==='en'?en:es;
+  const n=quantity(results.length,tr('enlace'));
+  const intro=heading(tr('Etiquetas'),first?n+' · '+t('Sin etiqueta','Untagged'):quantity(index.tags.size,tr('etiqueta'))+' · '+quantity(entries.length,tr('enlace')),action(tr('Crear etiqueta'),'create-tag',{image:'plus',style:'primary'}));
+  const directory=first?'':`<section class="tag-directory">
     <label class="library-filter">${icon('search')}<input id="library-filter" type="search" aria-label="${tr('Buscar etiquetas')}" placeholder="${tr('Buscar etiquetas')}" value="${html(query)}"></label>
     <div class="tag-toolbar">${action(state.alpha?tr('Nombre A–Z'):tr('Más usadas'),'tag-order',{small:true,image:'sort'})}</div>
-    ${tags.slice(0,limit).map(tag=>`<label class="tag-catalog-row" data-tag-color="${tagColor(tag)}" data-current="${ids.has(tag.id)}">
+    <div class="tag-options">${tags.slice(0,limit).map(tag=>`<div class="tag-option" data-current="${ids.has(tag.id)}">
+      <label class="tag-catalog-row" data-tag-color="${tagColor(tag)}">
       <input type="checkbox" data-combine="${html(tag.id)}" ${ids.has(tag.id)?'checked':''}>
-      ${icon('tags')}<strong>${html(tag.name)}</strong><span>${tag.links.length}</span></label>`).join('')}
-    ${!tags.length?'<p>'+tr(query?'No hay coincidencias':'Aún no hay etiquetas.')+'</p>':''}
+      ${icon('tags')}<strong>${html(tag.name)}</strong><span>${tag.links.length}</span></label>
+      ${iconButton(tr('Opciones de {0}',tag.name),'tag-menu',tag.id,'more','aria-haspopup="menu"')}</div>`).join('')}</div>
+    ${!tags.length?'<p role="status">'+t('No hay etiquetas con ese nombre.','No tags match that name.')+'</p>'+action(t('Borrar búsqueda','Clear search'),'tag-clear-search',{small:true,style:'quiet'}):''}
     ${tags.length>limit?action(tr('Mostrar más etiquetas'),'more-links'):''}
-    <a class="nav-link" href="${organizationRoute(library.id,'untagged')}">${tr("Enlaces sin etiqueta ({0})",index.untagged.length)}${icon('arrow')}</a>
-    </section><section class="tag-results"><header><h2>${tr(ids.size>1?'Coinciden con todas':'Enlaces etiquetados')}</h2>
-    <span role="status">${quantity(results.length,tr('enlace'))}</span>
-    ${ids.size?action(tr('Limpiar filtros'),'tag-reset',{small:true}):''}</header>
-    ${ids.size?`<div class="active-tags">${chosen.map(tag=>`<button type="button" data-tag-color="${tagColor(tag)}" data-action="remove-filter" data-id="${html(tag.id)}" aria-label="${html(tr('Quitar filtro {0}',tag.name))}">${html(tag.name)}${icon('close')}</button>`).join('')}
-    ${ids.size===1?iconButton(tr('Renombrar {0}',chosen[0].name),'rename-tag',chosen[0].id,'pencil')+iconButton(tr('Eliminar {0}',chosen[0].name),'delete-tag',chosen[0].id,'trash'):''}</div>`:''}
-    ${!results.length?'<p>'+tr(ids.size?'Ningún enlace coincide con estos filtros.':'Aún no hay enlaces etiquetados.')+'</p>':''}
-    ${results.slice(0,limit).map(({link,collection})=>`<div class="directory-item">
-      ${siteIcon(link)}<div>${outbound(link,'','tag-result-title')}${html(link.title)}</a><small>${html(domain(link.url))} · ${html(collection.name)}</small></div>
-      ${iconButton(tr('Opciones de {0}',link.title),'link-menu',link.id,'more',`data-collection="${html(collection.id)}"`)}</div>`).join('')}
+    <button type="button" class="nav-link" data-action="tag-bare" aria-pressed="${!!bare}">${icon('tags')}${t('Sin etiqueta','Untagged')}<span>${index.untagged.length}</span></button>
+    </section>`;
+  const count=chosen.length+Number(!!state.bare)
+  const filters=first?'':`<div class="tag-fold"><button type="button" class="button tag-fold-toggle" data-action="fold-tags" aria-expanded="${!!state.fold}">${icon('tags')}${t('Filtrar etiquetas','Filter tags')}${count?' · '+count:''}</button>${directory}</div>`
+  return intro+(first?`<section class="tag-start">${icon('tags')}<div><h2>${t('Crea tu primera etiqueta','Create your first tag')}</h2><p>${t('Agrupa enlaces de distintas colecciones por tema.','Group links across collections by topic.')}</p>${results.length?'<p>'+t('Elige un nombre y marca los enlaces que quieras etiquetar.','Choose a name and select the links to tag.')+'</p>':''}</div></section>`:'')+
+    `<div class="tag-browser ${first?'tag-first':''}">${filters}<section class="tag-results"><header><h2>${bare?t('Sin etiqueta','Untagged'):tr(ids.size>1?'Coinciden con todas':'Enlaces etiquetados')}</h2>
+    <span role="status">${n}</span>
+    ${count?action(tr('Limpiar filtros'),'tag-reset',{small:true,style:'quiet'}):''}</header>
+    ${ids.size?`<div class="active-tags">${chosen.map(tag=>`<button type="button" data-tag-color="${tagColor(tag)}" data-action="remove-filter" data-id="${html(tag.id)}" aria-label="${html(tr('Quitar filtro {0}',tag.name))}">${html(tag.name)}${icon('close')}</button>`).join('')}</div>`:''}
+    ${!results.length?'<div class="tag-none">'+(ids.size>1?'<h3>'+t('Ningún enlace tiene todas estas etiquetas','No link has all these tags')+'</h3>'+action(t('Quitar «{0}»','Remove “{0}”').replace('{0}',chosen.at(-1).name),'remove-filter',{id:chosen.at(-1).id,small:true}):'<p>'+ (bare?t('No hay enlaces sin etiqueta.','No untagged links.'):ids.size?t('Esta etiqueta aún no tiene enlaces.','This tag has no links yet.'):tr('Aún no hay enlaces etiquetados.'))+'</p>'+(!bare&&index.untagged.length?action(t('Ver enlaces sin etiqueta','View untagged links'),'tag-bare',{small:true}):''))+'</div>':`<div class="tag-columns"><span>${tr('Enlace')}</span><span>${tr('Colección')}</span><span>${bare?t('Acción','Action'):tr('Etiquetas')}</span></div>`}
+    <div class="tag-list">${results.slice(0,limit).map(({link,collection,space})=>`<div class="directory-item" data-link-id="${html(link.id)}" data-collection="${html(collection.id)}">
+      <div class="tag-entry">${siteIcon(link)}<div>${outbound(link,'','tag-result-title','title="'+html(link.title)+'"')}${html(link.title)}</a><small>${html(domain(link.url))}<span> · ${html(collection.name)}</span></small></div></div>
+      <a class="tag-location" href="${isLater(collection)?organizationRoute(library.id,'later'):organizationRoute(library.id,'collection',collection.id)}" title="${html(space.name+' / '+collection.name)}">${html(collection.name)}</a>
+      ${bare?`<button class="tag-add" data-action="edit-tags" data-id="${html(link.id)}" data-collection="${html(collection.id)}" aria-label="${html(t('Añadir etiqueta a ','Tag ')+link.title)}">${icon('plus')}<span>${t('Añadir etiqueta','Add tag')}</span></button>`:tagChips(library,link,collection.id)}
+      <div class="tag-ops">${iconButton(tr('Copiar enlace: {0}',link.title),'copy-link',link.id,'copy',`data-collection="${html(collection.id)}"`)}
+      ${iconButton(tr('Opciones de {0}',link.title),'link-menu',link.id,'more',`data-collection="${html(collection.id)}"`)}</div></div>`).join('')}</div>
     ${results.length>limit?action(tr('Mostrar más enlaces'),'more-links'):''}
     </section></div>`;
 }

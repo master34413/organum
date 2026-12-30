@@ -25,7 +25,7 @@ export async function storeShot(url,blob){
   if(!blob || !(await api.storage.local.get('localShots')).localShots)return;
   const row=await readPreview(url);
   if(row?.blob)return;
-  await savePreview({...row,url,blob});
+  await savePreview({...row,url,blob,imageEvidence:{source:'screenshot',score:60}});
   const channel=new BroadcastChannel('enlaces-previews');
   channel.postMessage({url});channel.close();
 }

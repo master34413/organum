@@ -1,3 +1,4 @@
+import {restoreEvidence,editTitle} from './link-evidence.js';
 import { tr, locale } from './i18n.js';
 import { allLinks, domain, findCollection, findSpace, inboxId, makeSpace, nameKey, newId, text, webUrl } from './library.js';
 import { assignTagNames } from './tags.js';
@@ -110,7 +111,11 @@ export function quickLink(library, collectionId, fields) {
   if (!url) fail(tr("Escribe una dirección web válida, como ejemplo.com."));
   if (existingQuickLink(target, url)) fail(tr("Este enlace ya está en la colección."));
   const link = { id: newId(), url, title: text(fields.title) || domain(url), createdAt: new Date().toISOString(), dateSource: 'captured' };
+  const evidence=restoreEvidence(fields.evidence);
+  if(evidence)link.evidence=evidence;
   if (!text(fields.title)) link.autoTitle = true;
+  else if (fields.titleEdited) editTitle(link,true);
+  else if (fields.previewTitle)link.evidence={...evidence,title:{source:'preview',score:90}};
   assignTagNames(library, link, fields.tagNames || []);
   target.links.unshift(link);
   invalidateSearch(library);

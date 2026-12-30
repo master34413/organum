@@ -1,3 +1,4 @@
+import { checkedName } from './collection-actions.js';
 import { tr } from './i18n.js';
 import {pinRefs,savePins} from './pinned-links.js';
 import { allLinks, findCollection, makeCollection, makeSpace, PERSONAL } from './library.js';
@@ -41,7 +42,7 @@ export function movePending(workspace, organizationId, ids, destination) {
   for (const link of links) {
     const url = new URL(link.url).href;
     if (urls.has(url)) fail(tr("«{0}» ya existe en {1}. No se movió ningún enlace.", link.title, to.name));
-    if (occupied.has(link.id)) fail(tr("El identificador de un enlace ya existe en esa organización. No se movió ningún enlace."));
+    if (occupied.has(link.id)) fail(tr("El identificador de un enlace ya existe en esa biblioteca. No se movió ningún enlace."));
     urls.add(url);
   }
   const organizations = [...new Set([source, target])];
@@ -58,6 +59,39 @@ export function movePending(workspace, organizationId, ids, destination) {
   return {kind:'pending-batch',before,after:[snapshot(source,from),snapshot(target,to)],pinsBefore,
     pinsAfter:organizations.map(org=>({id:org.id,ids:pinRefs(org)})),count:links.length};
 }
+export function planQuickMove(source, ids, target) {
+  const byId=new Map((captureInbox(source).collection?.links||[]).map(l=>[l.id,l]));
+  const urls=new Set(target.links.map(l=>new URL(l.url).href));
+  const eligible=[];
+  for(const id of new Set(ids)){
+    const link=byId.get(id);
+    if(!link)fail(tr('La selección cambió. Revisa los pendientes.'));
+    const url=new URL(link.url).href;
+    if(urls.has(url))continue;
+    urls.add(url);
+    eligible.push(id);
+  }
+  return eligible;
+}
+
+export function organizeQuick(workspace,sourceId,ids,dest){
+  const org=findOrganization(workspace,dest.organizationId);
+  const space=org?.spaces.find(s=>s.id===dest.spaceId);
+  const source=findOrganization(workspace,sourceId);
+  if(!space||!source)fail(tr('El destino cambió. Vuelve a elegirlo.'));
+  const creating=dest.name!==undefined;
+  const col=creating?makeCollection(checkedName(dest.name,space.collections)):space.collections.find(c=>c.id===dest.collectionId);
+  if(!col||isLater(col))fail(tr('El destino cambió. Vuelve a elegirlo.'));
+  const eligible=planQuickMove(source,ids,col);
+  if(!eligible.length||eligible.length!==dest.expected)fail(tr('La selección cambió. Revisa los pendientes.'));
+  if(creating)space.collections.push(col);
+  const change=movePending(workspace,sourceId,eligible,{organizationId:org.id,collectionId:col.id});
+  if(creating)change.created={spaceId:space.id,name:col.name};
+  change.destination={organizationId:org.id,collectionId:col.id,path:[org.name,space.name,col.name].join(' / ')};
+  change.moved=eligible;
+  change.skipped=ids.length-eligible.length;
+  return change;
+}
 export function undoPending(workspace, change) {
   const locate = record => {
     const org=findOrganization(workspace,record.organizationId);
@@ -71,6 +105,14 @@ export function undoPending(workspace, change) {
     const org=findOrganization(workspace,expected.id);
     if(!org || JSON.stringify(pinRefs(org))!==JSON.stringify(expected.ids))fail(tr("Los anclados cambiaron después. Revisa su estado antes de mover otra vez."));
   }
+  let createdSpace;
+  if(change.created){
+    const target=change.after[1],org=findOrganization(workspace,target.organizationId);
+    createdSpace=org.spaces.find(s=>s.id===change.created.spaceId);
+    const col=createdSpace?.collections.find(c=>c.id===target.collectionId);
+    if(!col||col.name!==change.created.name)fail(tr('El destino cambió. Vuelve a elegirlo.'));
+  }
   for(const record of change.before)locate(record).links=structuredClone(record.links);
+  if(createdSpace)createdSpace.collections=createdSpace.collections.filter(c=>c.id!==change.after[1].collectionId);
   for(const record of change.pinsBefore){const org=findOrganization(workspace,record.id);savePins(org,record.ids);invalidateTags(org);}
 }

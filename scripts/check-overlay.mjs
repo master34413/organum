@@ -133,8 +133,14 @@ try {
  await source.locator('#organum-capture-host').waitFor({state:'detached'});
  assert.equal(await source.evaluate(()=>document.documentElement.style.overflow),'');
  await launch();await frame.locator('#compact-collections [role=option]').first().waitFor();
- await input.fill('References 127');await input.press('Enter');await frame.locator('#overlay-submit').press('Enter');
- await frame.locator('#overlay-error:not([hidden])').waitFor();assert.equal((await read()).organizations[0].spaces[0].collections[127].links.length,1);
+ await input.fill('References 127');await input.press('Enter');assert.match(await frame.locator('#overlay-submit').innerText(),/View in Organum/);
+ await frame.locator('.location-note').waitFor();
+ const cover=frame.locator('img.selection-preview');
+ await cover.waitFor();
+ const bounds=await cover.boundingBox();
+ assert.ok(Math.abs(bounds.width/bounds.height-16/9)<0.02);
+ assert.equal(await frame.locator('.overlay-source > span').count(),0);
+ assert.equal((await read()).organizations[0].spaces[0].collections[127].links.length,1);
  await source.screenshot({path:'.tmp/v50/duplicate.png'});
  await input.focus();await source.keyboard.press('Escape');await source.locator('#organum-capture-host').waitFor({state:'detached'});
  const clickMenu=(menuItemId,linkUrl)=>worker.evaluate(async ({tabId,menuItemId,linkUrl})=>{
@@ -189,7 +195,8 @@ try {
  await frame.locator('#overlay-submit').click();
  await frame.locator('#undo-save').waitFor();
  await frame.locator('#overlay-root').screenshot({path:'.tmp/v50/created.png'});
- const firstRow=frame.locator('#compact-collections [role=option]').first();
+ assert.match(await frame.locator('#compact-collections [role=option]').first().innerText(),/Organize later/);
+ const firstRow=frame.locator('#compact-collections [role=option]').nth(1);
  assert.match(await firstRow.innerText(),/New playlist/);
  assert.equal(await firstRow.getAttribute('aria-selected'),'true');
  assert.equal(await frame.locator('#overlay-submit').isVisible(),false);
@@ -218,7 +225,7 @@ try {
  await clickMenu(recentId,target);
  await frame.locator('#overlay-existing:not([hidden])').waitFor();
  assert.equal((await playlist()).links.length,1);
- assert.match(await frame.locator('#compact-collections [role=option]').first().textContent(),/New playlist/);
+ assert.match(await frame.locator('#compact-collections [role=option]').nth(1).textContent(),/New playlist/);
  await input.focus();await source.keyboard.press('Escape');
  await source.locator('#organum-capture-host').waitFor({state:'detached'});
  await clickMenu('later',target);

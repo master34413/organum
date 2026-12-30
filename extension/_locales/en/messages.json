@@ -8,10 +8,11 @@
   "saveTitle": {
     "message": "Save to Organum"
   },
+  "selectLinksCommand": { "message": "Activate link selector" },
   "saveCommand": {
     "message": "Save the current page to Organum"
   },
   "openCollectionsCommand": {
-    "message": "Save current page to a collection"
+    "message": "Open the Organum dock"
   }
 }

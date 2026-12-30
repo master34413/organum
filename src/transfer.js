@@ -45,12 +45,12 @@ export function transfer({workspace,active,file,context,updated,navigate}){
   function picker(){
     stage='pick';
     const org=tree.find(n=>n.id===active);
-    const opts=exporting?choice('current',org.name,`${tr("Solo esta organización ·")} `+count(leaves(org).reduce((n,x)=>n+(x.count||0),0)),mode==='current'):note(file.name);
+    const opts=exporting?choice('current',org.name,`${tr("Solo esta biblioteca ·")} `+count(leaves(org).reduce((n,x)=>n+(x.count||0),0)),mode==='current'):note(file.name);
     render(exporting?tr("Exportar JSON"):tr("Importar JSON"),opts+
-      choice('custom',tr("Elegir contenido"),tr("Selecciona organizaciones, espacios o colecciones."),mode==='custom')+
-      choice('all',exporting?tr("Toda la biblioteca"):tr("Todo el archivo"),exporting?tr("Incluye todas las organizaciones de este navegador."):tr("Conserva la selección completa."),mode==='all')+
+      choice('custom',tr("Elegir contenido"),tr("Selecciona bibliotecas, espacios o colecciones."),mode==='custom')+
+      choice('all',exporting?tr("Toda la biblioteca"):tr("Todo el archivo"),exporting?tr("Incluye todas las bibliotecas de este navegador."):tr("Conserva la selección completa."),mode==='all')+
       (mode==='custom'?`<input type="search" aria-label="${tr("Buscar por nombre")}" placeholder="${tr("Buscar por nombre")}" value="`+h(filter)+'"><div class="transfer-tree"></div>':'')+
-      '<strong role="status"></strong>'+note(exporting?tr("El archivo incluye notas y etiquetas. Revísalo antes de compartirlo."):tr("No se guardará nada hasta que confirmes.")),
+      '<strong role="status"></strong>'+note(exporting?tr("El archivo puede incluir notas, etiquetas y páginas de origen. Revísalo antes de compartirlo."):tr("No se guardará nada hasta que confirmes.")),
       button('close',tr("Cancelar"))+button('next',exporting?tr("Descargar JSON"):tr("Elegir destino"),true));
     draw();
   }
@@ -78,12 +78,12 @@ export function transfer({workspace,active,file,context,updated,navigate}){
   function destination(){
     stage='destination';
     const levels=bulk?['original','organization','space','collection']:['organization','space','collection'];
-    const labels={original:tr("Conservar las organizaciones del archivo"),organization:tr("Organización"),space:tr("Espacio"),collection:tr("Colección")};
-    const desc={original:tr("Combina las organizaciones por identificador y crea las que falten."),organization:tr("Conserva los espacios y sus colecciones."),space:tr("Reúne las colecciones en el espacio elegido."),collection:tr("Guarda todos los enlaces juntos en una colección.")};
+    const labels={original:tr("Conservar las bibliotecas del archivo"),organization:tr("Biblioteca"),space:tr("Espacio"),collection:tr("Colección")};
+    const desc={original:tr("Combina las bibliotecas por identificador y crea las que falten."),organization:tr("Conserva los espacios y sus colecciones."),space:tr("Reúne las colecciones en el espacio elegido."),collection:tr("Guarda todos los enlaces juntos en una colección.")};
     let fields='',items=workspace.organizations;
     const depth=['original','organization','space','collection'].indexOf(level);
     for(let i=0;i<depth;i++){
-      const name=[tr("Organización"),tr("Espacio"),tr("Colección")][i];
+      const name=[tr("Biblioteca"),tr("Espacio"),tr("Colección")][i];
       if(ids[i]!=='+'&&!items.some(x=>x.id===ids[i]))ids[i]=items[0]?.id||'+';
       fields+=`<label class="field">${name}<select data-level="${i}">${[...items,{id:'+',name:`${tr("Crear")} `+name.toLowerCase()+'…'}].map(x=>`<option value="${h(x.id)}" ${x.id===ids[i]?'selected':''}>${h(x.name)}</option>`).join('')}</select></label>`;
       if(ids[i]==='+')fields+=`<label class="field">${tr("Nombre · {0}", name)}<input data-name="${i}" value="${h(names[i]||'')}" maxlength="120"></label>`;
@@ -101,7 +101,7 @@ export function transfer({workspace,active,file,context,updated,navigate}){
     stage='review';
     const {total:t,destination:d,duplicates,omitted,omittedCount,warnings,preview}=plan;
     const changed=t.links||t.metadata||t.spaces||t.collections||t.organizations;
-    const rows=[[tr("Organizaciones nuevas"),t.organizations],[tr("Espacios nuevos"),t.spaces],[tr("Colecciones nuevas"),t.collections],[tr("Enlaces nuevos"),t.links],[tr("Copias omitidas"),t.duplicates],[tr("Registros no válidos"),omittedCount],[tr("Etiquetas nuevas"),t.tags],[tr("Cambios de metadatos"),t.metadata]];
+    const rows=[[tr("Bibliotecas nuevas"),t.organizations],[tr("Espacios nuevos"),t.spaces],[tr("Colecciones nuevas"),t.collections],[tr("Enlaces nuevos"),t.links],[tr("Copias omitidas"),t.duplicates],[tr("Registros no válidos"),omittedCount],[tr("Etiquetas nuevas"),t.tags],[tr("Cambios de metadatos"),t.metadata]];
     render(tr("Revisar importación"),'<strong>'+h(d?.label||plan.destinations.join(' · '))+'</strong>'+
       rows.filter(([,n])=>n).map(([label,n])=>`<div class="transfer-total">${label}<b>${n}</b></div>`).join('')+
       (preview.length?`<details><summary>${tr("Ver destinos (hasta 100 por nivel)")}</summary>`+preview.map(s=>note(s.organization+' / '+s.name)+s.collections.map(c=>note(c.name+' · '+count(c.links))).join('')).join('')+'</details>':'')+

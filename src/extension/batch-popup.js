@@ -1,5 +1,6 @@
+import { collectorEnabled } from './features.js';
 import {uiFragment} from '../ui-fragment.js';
-import { tr } from '../i18n.js';
+import { tr, locale } from '../i18n.js';
 import { recordCollection } from '../collection-access.js';
 import { gecko } from './platform.js';
 import { bundledIcon, inlineIcon, rememberIcons } from '../local-icons.js';
@@ -22,6 +23,30 @@ export function mountBatchCapture({ api, demo, form, field, getWorkspace, getOrg
   collection.after(uiFragment(`<label id="batch-new-name" class="field" hidden><span>${tr("Nombre de la colección")}</span><input name="newCollectionName" maxlength="120" placeholder="${tr("Inspiración web")}" autocomplete="off"></label>`));
   form.append(uiFragment(`<div id="batch-result" role="status" tabindex="-1" hidden><strong></strong><p></p><button type="button" class="button" id="batch-open">${tr("Ver colección")}</button></div>`));
   const $ = selector => form.querySelector(selector);
+  if (collectorEnabled && api && !demo) {
+    const collect = document.createElement('button');
+    collect.type='button';
+    collect.className='collector-trigger';
+    collect.textContent=tr('Guardar selección');
+    collect.onclick=async()=>{
+      const response=await api.runtime.sendMessage({type:'collector:open'}).catch(showError);
+      if (response?.message) showError(new Error(response.message));
+      else if (response) window.close();
+    };
+    form.querySelector('.capture-segments').append(collect);
+    const dock=document.createElement('button');
+    dock.type='button';dock.className='collector-trigger dock-trigger';
+    dock.textContent=tr('Activar recolector');
+    dock.onclick=async()=>{
+      dock.disabled=true;
+      try {
+        const result=await api.runtime.sendMessage({type:'collector:dock',en:locale==='en'});
+        if(!result?.ok)throw Error(tr('Página restringida'));
+        window.close();
+      } catch(error){dock.disabled=false;showError(error);}
+    };
+    form.querySelector('.capture-segments').append(dock);
+  }
   const summary = $('#batch-summary'), list = $('#batch-list'), submit = $('#capture-submit');
   const rows = $('#batch-rows');
   let savedRoute;

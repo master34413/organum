@@ -1,6 +1,7 @@
 import {snapshot,storeShot} from './shots.js';
 import {uiFragment} from '../ui-fragment.js';
-import { tr } from '../i18n.js';
+import { unifiedDock } from './features.js';
+import { tr, locale } from '../i18n.js';
 import { setupShortcutSettings, launchCollections } from '../shortcut-settings.js';
 import { recordCollection } from '../collection-access.js';
 import './compact-destination.css';
@@ -71,7 +72,7 @@ setupTheme(document.body, (key, value) => {
 function options(select, entries, selected) {
   select.replaceChildren(...entries.map(entry => new Option(entry.name, entry.id)));
   if (entries.some(entry => entry.id === selected)) select.value = selected;
-  if (['organization','space'].includes(select.name)) select.append(new Option(select.name === 'organization' ? tr("+ Crear organización…") : tr("+ Crear espacio…"), '__new__'));
+  if (['organization','space'].includes(select.name)) select.append(new Option(select.name === 'organization' ? tr("+ Crear biblioteca…") : tr("+ Crear espacio…"), '__new__'));
 }
 function refreshCollections(selected = field('collection').value) {
   const entries=space()?.collections || [];
@@ -229,7 +230,7 @@ function openCreate(kind) {
   createPanel.querySelector('.folder-tones')?.remove();
   if(kind==='collection')createPanel.querySelector('#create-error').before(uiFragment(colorPicker()));
   collectionPopover.hidePopover();
-  document.querySelector('#create-label').textContent = tr("Crear {0}", {organization:tr("organización"),space:tr("espacio"),collection:tr("colección")}[kind]);
+  document.querySelector('#create-label').textContent = tr("Crear {0}", {organization:tr("biblioteca"),space:tr("espacio"),collection:tr("colección")}[kind]);
   document.querySelector('#create-error').hidden=true;
   document.querySelector('#create-name').value = '';
   createPanel.showModal();
@@ -254,7 +255,7 @@ document.querySelector('#create-confirm').addEventListener('click', async () => 
         current.organizations.push(created);
       } else {
         const org = findOrganization(current, orgId);
-        if (!org) throw Object.assign(new Error(tr("La organización ya no existe.")), { display: true });
+        if (!org) throw Object.assign(new Error(tr("La biblioteca ya no existe.")), { display: true });
         if (createKind === 'space') {
           created = makeSpace(checkedName(name, org.spaces)); org.spaces.push(created);
         } else {
@@ -349,7 +350,10 @@ document.querySelector('#open-library').addEventListener('click', async () => {
   await api.tabs.create({ url: api.runtime.getURL('index.html') + (savedRoute || '') });
 });
 
-try {
+const toolbar=unifiedDock&&!demo&&extension&&!location.search&&!(await extension.tabs.getCurrent().catch(()=>null));
+if(toolbar)await extension.runtime.sendMessage({type:'collector:dock',en:locale==='en',toolbar:true}).catch(()=>null);
+if(toolbar)window.close();
+else try {
   if(!demo&&!extension)throw new Error('Extension context required');
   workspace = demo ? emptyWorkspace() : await readLibrary();
   try { activeOrganizationId = localStorage.getItem('enlaces:organization'); } catch { /* Optional preference. */ }

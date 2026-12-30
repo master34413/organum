@@ -1,3 +1,4 @@
+import {identity} from './smart-target.js';
 import {folderSymbol} from '../folder-symbols.js';
 import { tr } from '../i18n.js';
 import { checkedName, colors, fail, quickLink, transferLink, undoCollectionChange } from '../collection-actions.js';
@@ -10,22 +11,22 @@ export { captureInbox, captureInboxSource } from '../organize-later.js';
 // sourceKey already survives Organum backup export/import and collection moves.
 export function captureLocations(organization, url) {
   if (!organization || !webUrl(url)) return [];
-  const href = new URL(url).href;
-  return allLinks(organization).filter(item => webUrl(item.link.url) && new URL(item.link.url).href === href);
+  const href = identity(url);
+  return allLinks(organization).filter(item => webUrl(item.link.url) && identity(item.link.url) === href);
 }
 function rejectDuplicate(organization, target, url, exceptId) {
-  const href = new URL(url).href;
-  const found = target?.collection?.links.find(link => link.id !== exceptId && webUrl(link.url) && new URL(link.url).href === href);
+  const href = identity(url);
+  const found = target?.collection?.links.find(link => link.id !== exceptId && webUrl(link.url) && identity(link.url) === href);
   if (found) throw Object.assign(new Error(tr("Este enlace ya está guardado en {0}.", target.collection.name)), {
     display: true, existingDestination: { organizationId: organization.id, collectionId: target.collection.id },
   });
 }
 
-export function capturePage(workspace, { organizationId, collectionId, url, title, tagNames = [], quickSave = false, create, spaceId }) {
+export function capturePage(workspace, { organizationId, collectionId, url, title, titleEdited, evidence, previewTitle, tagNames = [], quickSave = false, create, spaceId }) {
   const organization = findOrganization(workspace, organizationId);
   if (create && organization) {
     const space=organization.spaces.find(s=>s.id===create.spaceId);
-    if(!space || !Object.hasOwn(colors,create.color) || quickSave || collectionId) fail(tr('El destino ya no existe. Elige otra organización o colección.'));
+    if(!space || !Object.hasOwn(colors,create.color) || quickSave || collectionId) fail(tr('El destino ya no existe. Elige otra biblioteca o colección.'));
     const collection=makeCollection(checkedName(create.name,space.collections));
     collection.color=create.color;
     if(folderSymbol(create.iconId)!=="folder")collection.iconId=create.iconId;
@@ -34,13 +35,13 @@ export function capturePage(workspace, { organizationId, collectionId, url, titl
     collectionId=collection.id;
   }
   if (!organization || (!quickSave && !findCollection(organization, collectionId))) {
-    throw Object.assign(new Error(tr("El destino ya no existe. Elige otra organización o colección.")), { display: true });
+    throw Object.assign(new Error(tr("El destino ya no existe. Elige otra biblioteca o colección.")), { display: true });
   }
   if (!webUrl(url)) throw Object.assign(new Error(tr("Solo se pueden guardar páginas y enlaces http o https.")), { display: true });
   rejectDuplicate(organization, quickSave ? captureInbox(organization) : findCollection(organization, collectionId), url);
   const target = quickSave ? ensureCaptureInbox(organization) : findCollection(organization, collectionId);
-  if(spaceId && target.space.id!==spaceId) fail(tr('El destino ya no existe. Elige otra organización o colección.'));
-  const result = quickLink(organization, target.collection.id, { url, title, tagNames });
+  if(spaceId && target.space.id!==spaceId) fail(tr('El destino ya no existe. Elige otra biblioteca o colección.'));
+  const result = quickLink(organization, target.collection.id, { url, title, titleEdited, evidence, previewTitle, tagNames });
   return { ...result, organizationId, spaceId: target.space.id };
 }
 
@@ -50,9 +51,9 @@ export function organizeCapturedLink(workspace, saved, { organizationId, collect
   const organization = findOrganization(workspace, organizationId);
   if (!from || !organization || (!quickSave && !findCollection(organization, collectionId))) fail(tr("El enlace o su destino ya no están disponibles."));
   if (quickSave) rejectDuplicate(organization, captureInbox(organization), from.link.url, source === organization ? from.link.id : undefined);
-  const existing = !quickSave && findCollection(organization, collectionId).collection.links.find(link => link !== from.link && new URL(link.url).href === new URL(from.link.url).href);
+  const existing = !quickSave && findCollection(organization, collectionId).collection.links.find(link => link !== from.link && identity(link.url) === identity(from.link.url));
   if (existing) fail(tr("Esta URL ya está en la colección de destino."));
-  if (source !== organization && allLinks(organization).some(item => item.link.id === from.link.id)) fail(tr("El identificador del enlace ya existe en esa organización. Elige otro destino."));
+  if (source !== organization && allLinks(organization).some(item => item.link.id === from.link.id)) fail(tr("El identificador del enlace ya existe en esa biblioteca. Elige otro destino."));
   const names = tagNames ?? linkTags(source, from.link).map(tag => tag.name);
   const target = quickSave ? ensureCaptureInbox(organization) : findCollection(organization, collectionId);
   if (source === organization) transferLink(source, from.link.id, target.collection.id);
@@ -66,7 +67,7 @@ export function moveExistingCapture(workspace, { organizationId, sourceCollectio
   const org = findOrganization(workspace, organizationId);
   const source = org && findCollection(org, sourceCollectionId);
   const link = source?.collection.links.find(item => item.id === linkId);
-  if (!link || !webUrl(url) || new URL(link.url).href !== new URL(url).href) fail(tr("El enlace cambió de ubicación. Vuelve a elegir desde dónde moverlo."));
+  if (!link || !webUrl(url) || identity(link.url) !== identity(url)) fail(tr("El enlace cambió de ubicación. Vuelve a elegir desde dónde moverlo."));
   const destination = quickSave ? captureInbox(org) : findCollection(org, collectionId);
   if (!quickSave && !destination) fail(tr("El destino ya no existe. Elige otra colección."));
   if (destination?.collection?.id === sourceCollectionId) fail(tr("El enlace ya está en esta colección. Elige otra."));

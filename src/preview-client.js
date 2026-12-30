@@ -1,5 +1,5 @@
 import { tr } from './i18n.js';
-import { publicPreviewUrl } from './preview-metadata.js';
+import { coverEntity, publicPreviewUrl } from './preview-metadata.js';
 import { extension } from './extension/platform.js';
 import { clearPreviews, previewCatalog, readPreview } from './preview-cache.js';
 const catalog = new Map(), images = new Map();
@@ -77,16 +77,31 @@ export async function bindPreviewOptions(root,confirmClear){
   }
   updateHint();
 }
+// Broken or evicted blobs get one permitted refresh per URL per hour.
+const repairs=new Map();
+function repairCover(image){
+  const url=image.dataset.previewUrl;
+  if(!image.isConnected||!url||repairs.get(url)>Date.now())return;
+  if(repairs.size>=512)repairs.delete(repairs.keys().next().value);
+  repairs.set(url,Date.now()+3600000);
+  void requestPreview(url);
+}
 async function loadCover(image) {
   if (images.has(image) || image.dataset.hydrating) return;
   image.dataset.hydrating = 'true';
   const record = await readPreview(image.dataset.previewUrl).catch(() => null);
   delete image.dataset.hydrating;
-  if (!image.isConnected || !record?.blob) return;
+  if (!image.isConnected) return;
+  if (!record?.blob) return repairCover(image);
   const source = URL.createObjectURL(record.blob);
   images.set(image, source);
-  image.onload = () => image.classList.toggle('square-cover', image.naturalWidth / image.naturalHeight < 1.3);
-  image.onerror = () => image.removeAttribute('src');
+  image.onload = () => image.classList.toggle('square-cover', Boolean(coverEntity(image.dataset.previewUrl)) || image.naturalWidth / image.naturalHeight < 1.3);
+  image.onerror = () => {
+    image.removeAttribute('src');
+    URL.revokeObjectURL(source);
+    images.delete(image);
+    repairCover(image);
+  };
   image.src = source;
 }
 

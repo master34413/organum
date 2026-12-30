@@ -3,7 +3,7 @@
   "default_locale": "en",
   "name": "__MSG_appName__",
   "short_name": "Organum",
-  "version": "1.21.0",
+  "version": "1.22.7",
   "description": "__MSG_appDescription__",
   "minimum_chrome_version": "120",
   "permissions": [
@@ -48,15 +48,18 @@
       "suggested_key": { "default": "Alt+Shift+O" },
       "description": "__MSG_openCollectionsCommand__"
     },
-    "_execute_action": {
+    "save-current-page": {
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
       "description": "__MSG_saveCommand__"
+    },
+    "select-links": {
+      "description": "__MSG_selectLinksCommand__"
     }
   },
   "web_accessible_resources": [{
-    "resources": ["capture-overlay.html", "assets/*.js", "assets/*.css", "brand/organum-mark.svg"],
+    "resources": ["capture-overlay.html", "collector.html", "assets/*.js", "assets/*.css", "brand/organum-mark.svg"],
     "matches": ["http://*/*", "https://*/*"]
   }],
   "content_security_policy": {

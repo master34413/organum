@@ -1,7 +1,10 @@
+import {classify} from './adapters/index.js';
+import {xAvatar,trustedArt,tiktokEmbed,blockedMetadata} from './artwork.js';
+import { usefulSize } from '../image-quality.js';
 import { tr } from '../i18n.js';
 import { rememberIcons, bundledIcon } from '../local-icons.js';
 import { extension as api } from './platform.js';
-import { previewMetadata, publicPreviewUrl, videoCover } from '../preview-metadata.js';
+import { coverEntity, previewMetadata, publicPreviewUrl, videoCover } from '../preview-metadata.js';
 import { readPreview, savePreview } from '../preview-cache.js';
 const allowed = url => api.permissions.contains({origins:['https://' + new URL(url).hostname + '/*']});
 const jobs = new Map();
@@ -41,44 +44,80 @@ async function fetchPreview(url) {
   if (!await allowed(url)) throw new Error(tr("Activa el permiso de vistas previas para consultar los sitios."));
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12000);
   try {
+    const entity=coverEntity(url),tik=tiktokEmbed(url);
     const fallback = videoCover(url);
-    const page = await limitedFetch(publicPreviewUrl(url), 1024 * 1024, controller.signal, true)
-      .catch(error => { if (!fallback) throw error; return {blob:new Blob([],{type:'text/html'}),url}; });
+    const target=entity&&new URL(entity.url).origin===new URL(url).origin?entity.url:publicPreviewUrl(url);
+    const page = await limitedFetch(target, 1024 * 1024, controller.signal, true)
+      .catch(error => { if (!fallback&&!tik&&entity?.platform!=='spotify') throw error; return {blob:new Blob([],{type:'text/html'}),url}; });
     if (!/text\/html|application\/xhtml\+xml/i.test(page.blob.type)) throw new Error(tr("El enlace no es una página con vista previa."));
-    const images=[];
-    const meta = previewMetadata(await page.blob.text(), page.url,images);
+    const images=[],sources=new Map();
+    const meta = previewMetadata(await page.blob.text(), page.url,images,sources);
+    if(blockedMetadata(url,meta.title)){
+      if(!tik)throw new Error(tr("El sitio no permitió obtener la vista previa."));
+      images.length=0;delete meta.title;delete meta.description;
+    }
     // Reuse only the approved origin. A missing icon must not delay the cover request.
     const iconJob = !bundledIcon(url) && cacheSiteIcon(url,meta.favicon || new URL('/favicon.ico',url).href,
       AbortSignal.any([controller.signal, AbortSignal.timeout(3000)])).catch(()=>{});
     const previous = await readPreview(url);
-    let cover,needsOrigin='';
+    let cover,imageEvidence,needsOrigin='';
     for(const candidate of images){
       if(!await allowed(candidate)){
         needsOrigin ||= new URL(candidate).hostname;
         continue;
       }
-      cover=await fetchCover(candidate,controller.signal).catch(()=>null);
-      if(cover){needsOrigin='';break}
+      cover=await fetchCover(candidate,controller.signal,xAvatar(candidate)?24:48).catch(()=>null);
+      if(cover){imageEvidence=sources.get(candidate);needsOrigin='';break}
       if(controller.signal.aborted)break;
+    }
+    if(!cover&&(!needsOrigin||tik)&&(tik||entity?.platform==='spotify')&&!controller.signal.aborted){
+      // Only the artwork field is consumed. Never load embed markup or media.
+      try{
+        const endpoint=tik||'https://open.spotify.com/oembed?url='+encodeURIComponent(entity.url);
+        const response=await limitedFetch(endpoint,65536,controller.signal);
+        if(/^application\/json\b/i.test(response.blob.type)){
+          const data=JSON.parse(await response.blob.text());
+          const art=publicPreviewUrl(data.thumbnail_url);
+          if(art&&trustedArt(url,art)){
+            if(!await allowed(art))needsOrigin=new URL(art).hostname;
+            else{
+              cover=await fetchCover(art,controller.signal);
+              needsOrigin='';imageEvidence={source:'preview',score:90};
+            }
+          }
+        }
+      }catch{/* Retain existing artwork if the optional endpoint is unavailable. */}
     }
     await iconJob;
     if (!cover && !meta.title && !meta.description && needsOrigin) return {ok:false,needsOrigin};
     if (!cover && !meta.title && !meta.description) throw new Error(tr("El sitio no permitió obtener la vista previa."));
-    const record = {url, blob:cover || previous?.blob, title:meta.title || previous?.title, description:meta.description || previous?.description};
+    const record = {url, blob:cover, imageEvidence, title:meta.title || previous?.title, description:meta.description || previous?.description};
     await savePreview(record);
     const channel = new BroadcastChannel('enlaces-previews'); channel.postMessage({url}); channel.close();
-    return {ok:true,title:record.title,hasImage:Boolean(record.blob),needsOrigin};
+    return {ok:true,title:record.title,hasImage:Boolean(record.blob||previous?.blob),needsOrigin};
   } catch (error) {
     if (error.name === 'AbortError') throw new Error(tr("El sitio tardó demasiado. Puedes volver a intentarlo."));
     if (error instanceof TypeError) throw new Error(tr("No se pudo consultar el sitio. Puede requerir sesión o bloquear las vistas previas."));
     throw error;
   } finally { clearTimeout(timer); }
 }
+// A known video poster can be shown without waiting for page metadata.
+export async function dockPoster(url){
+  const poster=videoCover(url);
+  if(!poster||!publicPreviewUrl(url))return;
+  const key='preview:https://'+new URL(url).hostname+'/*';
+  const prefs=await api.storage.local.get([key,'autoCovers']);
+  if((prefs.autoCovers??prefs[key])&&await allowed(url)&&await allowed(poster)){
+    return fetchCover(poster,AbortSignal.timeout(3500));
+  }
+}
 export async function autoPreview(url){
   if(!url || !publicPreviewUrl(url))return;
   const key='preview:https://'+new URL(url).hostname+'/*';
   const prefs=await api.storage.local.get([key,'autoCovers']);
-  if((prefs.autoCovers??prefs[key]) && !(await readPreview(url))?.blob && await allowed(url))return runJob(url);
+  if(!(prefs.autoCovers??prefs[key])||!await allowed(url))return;
+  const cached=await readPreview(url);
+  if(!cached?.blob||cached.imageEvidence?.source==='screenshot')return runJob(url);
 }
 function runJob(url){
   if(!jobs.has(url)){
@@ -95,12 +134,15 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 
-async function fetchCover(url, signal) {
+async function fetchCover(url, signal, minSize=48) {
     const image = await limitedFetch(url, 5 * 1024 * 1024, signal);
     if (!/^image\/(png|jpe?g|webp|gif|avif)(;|$)/i.test(image.blob.type)) throw new Error(tr("El formato de imagen no es compatible."));
-    const bitmap = await createImageBitmap(image.blob);
+    return compressArtwork(image.blob,minSize);
+}
+async function compressArtwork(blob,minSize=48){
+    const bitmap = await createImageBitmap(blob);
     try {
-      if (bitmap.width * bitmap.height > 16000000) throw new Error(tr("La imagen tiene dimensiones demasiado grandes."));
+      if (!usefulSize(bitmap.width,bitmap.height,minSize)) throw new Error(tr("La imagen no tiene dimensiones adecuadas para una portada."));
       const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
       const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width*scale)), Math.max(1, Math.round(bitmap.height*scale)));
       canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
@@ -114,10 +156,56 @@ async function cacheSiteIcon(url, iconUrl, signal) {
   if (!/^image\/(png|jpe?g|webp|gif|avif|x-icon|vnd\.microsoft\.icon)(;|$)/i.test(blob.type)) return;
   const bitmap = await createImageBitmap(blob);
   try {
+    if(!usefulSize(bitmap.width,bitmap.height,12))return;
     const canvas = new OffscreenCanvas(32,32);
     canvas.getContext('2d').drawImage(bitmap,0,0,32,32);
     const png = await canvas.convertToBlob({type:'image/png'});
     const bytes = new Uint8Array(await png.arrayBuffer());
     await rememberIcons([{url,favIconUrl:'data:image/png;base64,' + btoa(String.fromCharCode(...bytes))}]);
   } finally { bitmap.close(); }
+}
+
+// Only keep transient candidates in worker memory, never in the library or drafts.
+const staged=new Map();
+export function stageArt(id,covers){
+  if(!Array.isArray(covers)||!covers.length)return;
+  if(staged.size>=8)staged.delete(staged.keys().next().value);
+  const batch=new Map(covers.slice(0,24).map(c=>[c.url,c]));
+  staged.set(id,batch);
+  setTimeout(()=>{if(staged.get(id)===batch)staged.delete(id);},120000);
+}
+export function dropArt(id){staged.delete(id);}
+export async function persistArt(id,urls){
+  const batch=staged.get(id);
+  const pending=[];
+  for(const url of new Set(urls)){
+    if(!publicPreviewUrl(url))continue;
+    if(batch?.has(url)||urls.length===1||coverEntity(url)||tiktokEmbed(url))pending.push(url);
+    if(pending.length===48)break;
+  }
+  // Local bytes were explicitly selected. Network reads require existing opt-in.
+  async function one(url){
+    const hint=batch?.get(url);
+    batch?.delete(url);
+    if(!hint)return autoPreview(url);
+    const profile=classify(url).kind==='profile';
+    const prior=await readPreview(url);
+    if(!profile&&prior?.blob&&prior.imageEvidence?.source!=='screenshot')return;
+    let blob;
+    try{
+      if(hint.data?.length<=160000&&/^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(hint.data)){
+        const bytes=Uint8Array.from(atob(hint.data.split(',')[1]),c=>c.charCodeAt(0));
+        blob=await compressArtwork(new Blob([bytes],{type:'image/webp'}),profile?24:48);
+      }else if(trustedArt(url,hint.src)&&publicPreviewUrl(hint.src)){
+        const key='preview:https://'+new URL(url).hostname+'/*';
+        const prefs=await api.storage.local.get([key,'autoCovers']);
+        if((prefs.autoCovers??prefs[key])&&await allowed(url)&&await allowed(hint.src))
+          blob=await fetchCover(hint.src,AbortSignal.timeout(5000),profile?24:48);
+      }
+    }catch{/* An expired image can still be recovered from the public page. */}
+    if(!blob)return autoPreview(url);
+    await savePreview({...prior,url,blob,imageEvidence:{source:'card',score:profile?95:80}});
+    const channel=new BroadcastChannel('enlaces-previews');channel.postMessage({url});channel.close();
+  }
+  for(let i=0;i<pending.length;i+=3)await Promise.allSettled(pending.slice(i,i+3).map(one));
 }

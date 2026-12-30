@@ -1,0 +1,115 @@
+{
+  "format": "enlaces",
+  "version": 5,
+  "exportedAt": "2026-12-27T18:31:21.107Z",
+  "organizations": [
+    {
+      "id": "biblioteca-personal",
+      "name": "Biblioteca personal",
+      "tags": [
+        {
+          "id": "562be3ec-0d6b-4e8d-a0be-1d6163ced144",
+          "name": "Notas",
+          "color": "rosa"
+        },
+        {
+          "id": "e5e24483-68c0-43e5-9685-83e37cedf71e",
+          "name": "Plugins",
+          "color": "ambar"
+        }
+      ],
+      "spaces": [
+        {
+          "id": "personal",
+          "name": "Personal",
+          "collections": [
+            {
+              "id": "inbox:personal",
+              "name": "Sin clasificar",
+              "createdAt": "2026-12-27T18:31:21.102Z",
+              "links": []
+            }
+          ]
+        },
+        {
+          "id": "research",
+          "name": "Investigación",
+          "collections": [
+            {
+              "id": "850fb856-e394-43b9-a26b-74eb410e8e7b",
+              "name": "Herramientas para notas",
+              "createdAt": "2026-12-27T18:31:21.106Z",
+              "links": [
+                {
+                  "id": "219d3993-bcaf-4a31-a00a-acef24e1e2cc",
+                  "url": "https://tools.example/0",
+                  "title": "Notebook Navigator",
+                  "createdAt": "2026-12-27T18:31:21.104Z",
+                  "dateSource": "captured",
+                  "tagIds": [
+                    "562be3ec-0d6b-4e8d-a0be-1d6163ced144",
+                    "e5e24483-68c0-43e5-9685-83e37cedf71e"
+                  ],
+                  "references": [
+                    {
+                      "url": "https://www.reddit.com/r/example/comments/abc/tools/def/",
+                      "kind": "comment",
+                      "at": "2026-12-27T18:31:21.104Z"
+                    },
+                    {
+                      "url": "https://x.com/i/status/123456789",
+                      "kind": "post",
+                      "at": "2026-12-27T18:31:21.106Z"
+                    }
+                  ]
+                },
+                {
+                  "id": "c636a8c1-2629-4a1a-bd15-b8ea5eac616d",
+                  "url": "https://tools.example/1",
+                  "title": "Lucide",
+                  "createdAt": "2026-12-27T18:31:21.104Z",
+                  "dateSource": "captured",
+                  "tagIds": [
+                    "562be3ec-0d6b-4e8d-a0be-1d6163ced144",
+                    "e5e24483-68c0-43e5-9685-83e37cedf71e"
+                  ],
+                  "references": [
+                    {
+                      "url": "https://www.reddit.com/r/example/comments/abc/tools/def/",
+                      "kind": "comment",
+                      "at": "2026-12-27T18:31:21.104Z"
+                    }
+                  ]
+                },
+                {
+                  "id": "6fd7d950-97de-4d0a-abf2-aa367432f50e",
+                  "url": "https://tools.example/2",
+                  "title": "Excalidraw",
+                  "createdAt": "2026-12-27T18:31:21.104Z",
+                  "dateSource": "captured",
+                  "tagIds": [
+                    "562be3ec-0d6b-4e8d-a0be-1d6163ced144",
+                    "e5e24483-68c0-43e5-9685-83e37cedf71e"
+                  ],
+                  "references": [
+                    {
+                      "url": "https://www.reddit.com/r/example/comments/abc/tools/def/",
+                      "kind": "comment",
+                      "at": "2026-12-27T18:31:21.104Z"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "inbox:research",
+              "name": "Sin clasificar",
+              "createdAt": "2026-12-27T18:31:21.103Z",
+              "links": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

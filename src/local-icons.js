@@ -1,8 +1,12 @@
+import {stores as amazonStores} from './extension/adapters/amazon.js';
 import { webUrl } from './library.js';
 
 const packaged = new Map([
+  ...['open.spotify.com','spotify.com','spotify.link','spotify.app.link'].map(host=>[host,'spotify.png']),
+  ['youtu.be','youtube.png'], ['m.youtube.com','youtube.png'], ['music.youtube.com','youtube.png'],
+  ['gist.github.com','github.png'], ['docs.github.com','github.png'],
   ['google.com','google.ico'], ['google.com.mx','google.ico'],
-  ['amazon.com.mx','amazon.ico'], ['amazon.com','amazon.ico'], ['amazon.es','amazon.ico'],
+  ...amazonStores.map(host=>[host,'amazon.ico']),
   ['mail.google.com','gmail.png'], ['drive.google.com','drive.png'],
   ...['github','figma','youtube','chatgpt','perplexity','notion','vercel'].map(
     name => [name+'.com',name+'.png']),
@@ -31,6 +35,28 @@ function database() {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+  });
+}
+
+export async function dockIcon(url, privateMode) {
+  if (!webUrl(url)) return '';
+  const file = bundledIcon(url);
+  if (file) {
+    const runtime = (globalThis.browser || globalThis.chrome).runtime;
+    const response = await fetch(runtime.getURL(file.slice(1)));
+    if (!response.ok) return '';
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > 190000) return '';
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return inlineIcon('data:image/'+(file.endsWith('.ico')?'x-icon':'png')+';base64,'+btoa(binary));
+  }
+  if (privateMode) return '';
+  const db = await database();
+  return new Promise(resolve => {
+    const read = db.transaction('icons').objectStore('icons').get(new URL(url).origin);
+    read.onsuccess = () => resolve(inlineIcon(read.result?.data));
+    read.onerror = () => resolve('');
   });
 }
 

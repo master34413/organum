@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { build, defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
   build: ['extension', 'firefox'].includes(mode) ? {
     outDir: mode === 'firefox' ? 'dist-extension-firefox' : 'dist-extension',
     rollupOptions: {
-      input: { index: resolve('index.html'), popup: resolve('popup.html'), captureOverlay: resolve('capture-overlay.html'), background: resolve('src/extension/background.js') },
+      input: { collector: resolve('collector.html'), index: resolve('index.html'), popup: resolve('popup.html'), captureOverlay: resolve('capture-overlay.html'), background: resolve('src/extension/background.js') },
       output: { entryFileNames: chunk => chunk.name === 'background' ? 'background.js' : 'assets/[name]-[hash].js' },
     },
   } : undefined,
@@ -20,12 +20,21 @@ export default defineConfig(({ mode }) => ({
     name: 'enlaces-offline',
     apply: 'build',
     enforce: 'post',
-    generateBundle(_, bundle) {
+    async generateBundle(_, bundle) {
       for (const lib of ['parse5','entities']) this.emitFile({type:'asset',fileName:lib.toUpperCase()+'-LICENSE.txt',source:readFileSync('node_modules/'+lib+'/LICENSE','utf8')});
       this.emitFile({ type:'asset', fileName:'DOMPURIFY-LICENSE.txt', source:readFileSync('node_modules/dompurify/LICENSE','utf8') });
       this.emitFile({ type:'asset', fileName:'STREAM-PARSER-LICENSE.txt', source:readFileSync('node_modules/@streamparser/json/LICENSE','utf8') });
       if (['extension', 'firefox'].includes(mode)) {
         const manifest = extensionManifest(mode);
+        const detector=await build({
+          configFile:false,publicDir:false,logLevel:'error',
+          build:{write:false,lib:{entry:resolve('src/extension/detector-entry.js'),name:'OrganumDetector',formats:['iife']}}
+        });
+        const [result]=Array.isArray(detector)?detector:[detector];
+        const [chunk]=result.output;
+        if(result.output.length!==1||chunk.type!=='chunk'||chunk.imports.length)throw Error('Expected a standalone detector');
+        for(const file of Object.keys(chunk.modules))this.addWatchFile(file);
+        this.emitFile({type:'asset',fileName:'detector.js',source:chunk.code});
         for (const name of readdirSync('extension/site-icons')) {
           if (/^[a-z]+\.(png|ico)$/.test(name)) this.emitFile({
             type:'asset', fileName:'site-icons/'+name, source:readFileSync('extension/site-icons/'+name)

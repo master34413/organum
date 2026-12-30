@@ -1,3 +1,4 @@
+import {editTitle,improveTitle} from './link-evidence.js';
 import {openBookmarks} from './bookmark-dialog.js';
 import {symbolPicker,mountSymbols} from './symbol-picker.js';
 import {folderSymbols} from './folder-symbols.js';
@@ -12,6 +13,7 @@ import { folderPalette } from './views.js';
 import { tr } from './i18n.js';
 import { extension } from './extension/platform.js';
 import { ensureCaptureInbox } from './organize-later.js';
+import {registerLibrary} from './extension/library-navigation.js';
 import { recordCollection } from './collection-access.js';
 import { setupShortcutSettings } from './shortcut-settings.js';
 import { showWelcome } from './welcome.js';
@@ -47,7 +49,7 @@ import { isLater, undoPending } from './organize-later.js';
 import { setupQuickCapture } from './quick-capture.js';
 import { setupCollectionDrag } from './collection-drag.js';
 import { renderCollectionDetail } from './collection-detail.js';
-import { renderSpacePage } from './space-page.js';
+import { renderSpacePage, refreshReorderedCard } from './space-page.js';
 import { normalizeSpaceOrders, reorderCollection, sortableCollections, spaceSortMode, setSpaceSort } from './space-order.js';
 import { setupSpaceOrder } from './space-order-ui.js';
 import './space-order.css';
@@ -76,7 +78,9 @@ import {
   listPage, organizationSwitcher, quantity, shell, tagsPage, textField,
 } from './views.js';
 
+import {setupFluidRows} from './fluid-rows.js';
 const app = document.querySelector('#app');
+setupFluidRows(app);
 setupShortcutSettings();
 setupDashboard(app, renderContent);
 setupMotion();
@@ -101,9 +105,26 @@ let formTrigger;
 let undo;
 let committing = false;
 let toastTimer;
-let toastDuration = 4500;
+let toastRemaining = 4500, toastStarted = null;
 let ready = false;
-const commandSearch = setupCommandSearch({ getWorkspace: () => workspace, getActiveId: () => library.id,
+import { showGraph, showOrigins } from './connections.js';
+import { removeReference } from './references.js';
+import { graphEnabled } from './extension/features.js';
+function connectionContext(orgId) {
+  return {
+    org:()=>findOrganization(workspace,orgId), navigate, graph:graphEnabled,
+    remove:async(id,ref)=>{
+      const saved=await commitWorkspace(current=>{
+        const org=findOrganization(current,orgId);
+        const link=org && findLink(org,id)?.link;
+        if(!link?.references?.some(r=>r.url===ref.url && r.at===ref.at)) throw domainError(tr('El destino cambió. Vuelve a elegirlo.'));
+        removeReference(link,ref.url);
+      });
+      if(!saved)throw new Error();
+    }
+  };
+}
+const commandSearch = setupCommandSearch({ origins:(orgId,id)=>showOrigins(connectionContext(orgId),id), getWorkspace: () => workspace, getActiveId: () => library.id,
   navigate, activateOrganization, canOpen: () => ready && !document.querySelector('dialog[open]') });
 let previewRefresh;
 watchPreviews(function refreshGallery(){
@@ -119,6 +140,33 @@ let menuTrigger;
 let pointerMenuToggle;
 let tagEditor;
 let tagState={};
+function tagSwatches(){
+  return `<fieldset class="tag-swatches"><legend>${tr('Color de etiqueta')}</legend>${Object.entries(tagColors).map(([key,label])=>`<label data-tag-color="${key}" title="${html(label)}"><input type="radio" name="tagColor" value="${key}" aria-label="${html(label)}" ${key==='violeta'?'checked':''}>${icon('check')}</label>`).join('')}</fieldset>`
+}
+function mountAssignment(dialog,org){
+  const entries=allLinks(org);
+  if(!entries.length)return;
+  const picked=form.assignedIds=new Set(),host=dialog.querySelector('.tag-assign');
+  const caption=tr('Añadir a enlaces · Opcional');
+  host.append(uiFragment(`<div><strong>${caption}</strong><span role="status"></span></div><input type="search" aria-label="${tr('Buscar enlaces')}" placeholder="${tr('Buscar enlaces')}"><div class="tag-picks"></div><button type="button" class="button quiet small">${tr('Mostrar más enlaces')}</button>`));
+  const list=host.querySelector('.tag-picks'),search=host.querySelector('input'),more=host.querySelector('button'),submit=dialog.querySelector('[type=submit]');
+  let limit=30;
+  function update(){
+    host.querySelector('[role=status]').textContent=picked.size+' / '+entries.length;
+    submit.textContent=picked.size?tr('Crear y etiquetar {0}',quantity(picked.size,tr('enlace'))):tr('Crear etiqueta')
+  }
+  function draw(){
+    const term=search.value.trim().toLowerCase();
+    const rows=term?entries.filter(({link,collection})=>[link.title,link.url,collection.name].some(v=>v?.toLowerCase().includes(term))):entries;
+    list.replaceChildren(uiFragment(rows.slice(0,limit).map(({link,collection})=>`<label><input type="checkbox" value="${html(link.id)}" ${picked.has(link.id)?'checked':''}><span>${html(link.title)}<small>${html(domain(link.url))} · ${html(collection.name)}</small></span></label>`).join('')||tr('No hay coincidencias')));
+    more.hidden=limit>=rows.length;update();
+  }
+  list.onchange=e=>{picked[e.target.checked?'add':'delete'](e.target.value);update()};
+  search.oninput=()=>{limit=30;draw();list.scrollTop=0};
+  search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+  more.onclick=()=>{const prev=limit;limit+=30;draw();list.querySelectorAll('input')[prev]?.focus()};
+  draw();
+}
 let collectionTagFilter = '';
 const collapsed = new Set();
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('enlaces-library') : null;
@@ -184,7 +232,7 @@ const sidebarActions=setupSidebarActions(app, { importBookmarks:()=>openBookmark
     let result;
     const saved=await commitWorkspace(current => {
       const org=findOrganization(current,orgId);
-      if(!org)throw domainError(tr("La organización ya no está disponible."));
+      if(!org)throw domainError(tr("La biblioteca ya no está disponible."));
       result=pinUrl(org,value);
       invalidateTags(org);
     });
@@ -193,7 +241,9 @@ const sidebarActions=setupSidebarActions(app, { importBookmarks:()=>openBookmark
     return result;
   } });
 const theme = setupTheme(app, preference);
-const organizer=setupOrganizer(app,{getWorkspace:()=>workspace,getLibrary:()=>library,commit:commitWorkspace,notify});
+import {setupAllLinks} from './all-links.js';
+const allBrowser=setupAllLinks(commit,notify);
+const organizer=setupOrganizer(app,{getWorkspace:()=>workspace,getLibrary:()=>library,commit:commitWorkspace,notify,deleteLink,undoChange});
 const collectionScroll = setupCollectionScroll(app, () => library);
 const quickCapture = setupQuickCapture(app, {
   expand: id => collapsed.delete(id),
@@ -224,7 +274,7 @@ setupCollectionDrag(app, {
     let change;
     const internalCollection = payload.kind === 'collection' && findCollection(library,payload.id)?.space.id === target.spaceId;
     const contentOnly=internalCollection||payload.kind==='link'&&findLink(library,payload.id)?.collection.id===target.collectionId;
-    const saved = await commit((current) => { change = payload.kind === 'collection' ? internalCollection ? reorderCollection(current,payload.id,target) : moveCollection(current, payload.id, target.spaceId) : transferLink(current, payload.id, target.collectionId, { beforeId: target.beforeId, manual: true }); },{contentOnly});
+    const saved = await commit((current) => { change = payload.kind === 'collection' ? internalCollection ? reorderCollection(current,payload.id,target) : moveCollection(current, payload.id, target.spaceId) : transferLink(current, payload.id, target.collectionId, { beforeId: target.beforeId, manual: true }); },{contentOnly,reorderedCard:payload.kind==='link'&&contentOnly?target.collectionId:null});
     if (change) notify(payload.kind === 'collection' ? tr("Colección movida.") : tr("Enlace movido."), { kind: 'collection-command', change });
     return Boolean(saved && change);
   },
@@ -312,6 +362,7 @@ function renderContentNow() {
   else if (route.kind === 'later') organizer.render(main);
   else if (route.kind === 'tags') main.replaceChildren(uiFragment(tagsPage(library, query, limit,tagState)));
   else if (route.kind === 'collection' && findCollection(library, route.id)) renderCollectionDetail(main, library, findCollection(library, route.id), { limit, query, tagId: collectionTagFilter, view: preference('collection-view') });
+  else if(route.kind==='all'&&!query.trim()) allBrowser(main,library);
   else if (query.trim()) main.replaceChildren(uiFragment(listPage(library, route, query, limit)));
   else if (route.kind === 'import') main.replaceChildren(uiFragment(importPage()));
   else if (route.kind === 'space') renderSpacePage(main, findSpace(library, route.id), collapsed, library.id, limit, library, spaceView(),rowPages.get(viewKey()));
@@ -336,35 +387,60 @@ function notify(message, reverse = null) {
   undo = reverse;
   announcer.textContent = message;
   toast.replaceChildren(uiFragment(`<span>${html(message)}</span>${reverse ? action(tr("Deshacer"), 'undo', { style: 'quiet', small: true }) : ''}<button type="button" class="icon-button" data-action="dismiss-toast" aria-label="${tr("Cerrar aviso")}">${icon('close')}</button>`));
+  if(reverse?.destination&&reverse.kind==='pending-batch'){
+    const target=reverse.destination;
+    const open=document.createElement('a');
+    open.className='button small quick-open';
+    open.href=organizationRoute(target.organizationId,'collection',target.collectionId);
+    open.textContent=tr('Ir a la colección');
+    toast.lastElementChild.before(open);
+  }
   showToast(toast);
-  toastDuration = reverse ? 8000 : 4500;
+  toastStarted = null;
+  toastRemaining = reverse?.kind === 'collection-command' && reverse.change?.kind === 'sequence'
+    ? 4000 : reverse ? 8000 : 4500;
   scheduleToastDismissal();
 }
 
-function scheduleToastDismissal() {
+function pauseToast() {
   clearTimeout(toastTimer);
-  if (toast.hidden || undo || toast.matches(':hover, :focus-within')) return;
-  toastTimer = setTimeout(() => hideToast(toast), toastDuration);
+  if (toastStarted !== null) toastRemaining = Math.max(0, toastRemaining - (performance.now() - toastStarted));
+  toastStarted = null;
 }
-toast.addEventListener('pointerenter', () => clearTimeout(toastTimer));
+function scheduleToastDismissal() {
+  pauseToast();
+  if (toast.hidden || toast.matches(':focus-within') || (matchMedia('(hover:hover)').matches && toast.matches(':hover'))) return;
+  toastStarted = performance.now();
+  toastTimer = setTimeout(() => { toastStarted = null; hideToast(toast); }, toastRemaining);
+}
+toast.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') pauseToast(); });
 toast.addEventListener('pointerleave', scheduleToastDismissal);
-toast.addEventListener('focusin', () => clearTimeout(toastTimer));
+toast.addEventListener('focusin', pauseToast);
 toast.addEventListener('focusout', () => queueMicrotask(scheduleToastDismissal));
 
 function domainError(message) {
   return Object.assign(new Error(message), { display: true });
 }
 
-async function commitWorkspace(change, {contentOnly = false} = {}) {
+async function commitWorkspace(change, {contentOnly = false, reorderedCard} = {}) {
   if (committing) return false;
   committing = true;
   try {
+    const revision = workspace.revision, previousOrg = library.id;
     let reset = [];
     workspace = await writeLibrary(current => { const next=change(current)||current; reset = normalizeSpaceOrders(next); return next; });
     if (reset.length) orderNotice = tr("No quedan colecciones con fecha en ese espacio. Se muestra tu orden manual.");
 
     channel?.postMessage('updated');
-    if(contentOnly){updateScope();renderContent();}else render();
+    if (contentOnly) {
+      updateScope();
+      const localMove = reorderedCard && !reset.length && workspace.revision === revision + 1 &&
+        previousOrg === library.id && route.kind === 'space' && !query.trim() && spaceView() === 'cards';
+      if (localMove && refreshReorderedCard(document.querySelector('#contenido'), library, route.id, reorderedCard, collapsed)) {
+        closeActionMenu();
+        warmSearch(library);
+      } else renderContent();
+    } else render();
     if (orderNotice) setTimeout(()=>{if(orderNotice)notify('');},0);
     return true;
   } finally {
@@ -376,7 +452,7 @@ function commit(change, options) {
   const organizationId = library.id;
   return commitWorkspace((current) => {
     const organization = findOrganization(current, organizationId);
-    if (!organization) throw domainError(tr("La organización ya no está disponible. Cambia a otra organización."));
+    if (!organization) throw domainError(tr("La biblioteca ya no está disponible. Cambia a otra biblioteca."));
     change(organization);
     invalidateTags(organization);
   }, options);
@@ -414,6 +490,7 @@ function showMenu(button, kind) {
   if (sameTrigger) { button.focus({ preventScroll: true }); return; }
   const { id, collection } = button.dataset;
   const entries = {
+    tag:[[tr('Renombrar etiqueta'),'rename-tag','pencil'],[tr('Eliminar etiqueta'),'delete-tag','trash']],
     link: [
       [tr("Editar enlace"), 'edit-link', 'pencil'], [tr("Copiar URL"), 'copy-link', 'copy'],
       [pinnedEntries(library).some(({ link }) => link?.id === id) ? tr("Quitar de anclados") : tr("Anclar en accesos rápidos"), 'toggle-pin', pinnedEntries(library).some(({ link }) => link?.id === id) ? 'pinOff' : 'pin'],
@@ -440,7 +517,7 @@ function showMenu(button, kind) {
     [tr("Editar etiquetas…"),'edit-tags','tags'],[tr("Editar enlace…"),'edit-link','pencil'],[tr("Eliminar enlace…"),'delete-link','trash'],
   ];
   if (kind === 'link') {
-    entries.link.splice(2, 0, [tr("Color de fondo"), 'link-color', 'palette'],
+    entries.link.splice(2, 0, [tr('Origen'), 'origins', 'link'], [tr("Color de fondo"), 'link-color', 'palette'],
       ...(previewAvailable() ? [[tr("Actualizar vista previa"), 'update-preview', 'download']] : []));
   }
   if(kind==='link'||kind==='collection'){
@@ -619,6 +696,8 @@ function previewSelection(links, trigger) {
 async function enrichLink(link, reverse, manual = false) {
   const orgId = library.id;
   const {id, url, title} = link;
+  const previousScore=link.evidence?.title?.score;
+  let source='preview';
   const cached = !manual && previewInfo(url);
   const result = cached?.title && cached.hasImage ? {ok:true,title:cached.title} : await requestPreview(url, {manual});
   // Reuse a matching tab only if the user already granted tabs access.
@@ -628,19 +707,18 @@ async function enrichLink(link, reverse, manual = false) {
       if (await extension.permissions.contains({permissions:['tabs']})) {
         const tabs = await extension.tabs.query({currentWindow:true});
         const tab = tabs.find(t => !t.incognito && t.url === url && t.title && t.title !== url);
-        if (tab) result.title = tab.title.trim().slice(0,500);
+        if (tab) {result.title = tab.title.trim().slice(0,500);source='tab';}
       }
     } catch { /* Saving a link never requires tab access. */ }
   }
-  if (result.title && (link.autoTitle || (manual && title === domain(url) && link.autoTitle !== false)) && orgId === library.id && !committing) {
+  if (result.title && improveTitle({...link},result.title,source) && orgId === library.id && !committing) {
     try {
       let expected;
       await commit(current => {
         const target = findLink(current, id)?.link;
-        if (target?.url !== url || target.title !== title || target.autoTitle !== link.autoTitle) return;
+        if (target?.url !== url || target.title !== title || target.autoTitle !== link.autoTitle || target.evidence?.title?.score!==previousScore) return;
         const unchanged = reverse?.kind === 'quick-add' && JSON.stringify(target) === reverse.expected;
-        target.title = result.title;
-        delete target.autoTitle;
+        if(!improveTitle(target,result.title,source))return;
         if (unchanged) expected = JSON.stringify(target);
       }, {contentOnly:true});
       if (expected) reverse.expected = expected;
@@ -692,7 +770,7 @@ function openForm(kind, id, context, trigger) {
   let contents;
   switch (kind) {
     case 'create-tag':
-      contents = dialogFrame(tr("Crear etiqueta"), tr("La etiqueta estará disponible en todos los espacios de esta organización."), nameField('', tr("Diseño")) + tagColorField(), tr("Crear etiqueta"));
+      contents = dialogFrame(tr("Crear etiqueta"), tr("La etiqueta estará disponible en todos los espacios de esta biblioteca."), nameField('', tr("Diseño")) + tagSwatches() + '<div class="tag-assign"></div>', tr("Crear etiqueta"));
       break;
     case 'rename-tag':
       if (!findTag(library, id)) return;
@@ -703,8 +781,8 @@ function openForm(kind, id, context, trigger) {
       contents = dialogFrame(tr("¿Eliminar «{0}»?", findTag(library, id).name), tr("Se quitará de {0}. Los enlaces y sus colecciones se conservarán.", quantity(tagIndex(library).tags.get(id).links.length, tr("enlace"))), '', tr("Eliminar etiqueta"), { danger: true });
       break;
     case 'create-org':
-      contents = dialogFrame(tr("Crear organización"), tr("Empieza con un espacio Personal. Puedes añadir más espacios después."),
-        textField(tr("Nombre de la organización"), 'itemName', { placeholder: tr("Proyectos"), autofocus: true }), tr("Crear organización"));
+      contents = dialogFrame(tr("Crear biblioteca"), tr("Empieza con un espacio Personal. Puedes añadir más espacios después."),
+        textField(tr("Nombre de la biblioteca"), 'itemName', { placeholder: tr("Proyectos"), autofocus: true }), tr("Crear biblioteca"));
       break;
     case 'add-link':
       contents = dialogFrame(tr("Añadir enlace"), library.name,
@@ -791,6 +869,7 @@ function openForm(kind, id, context, trigger) {
   if (!dialog.contains(trigger)) formTrigger = trigger;
   dialog.className = (['edit-link', 'move-link'].includes(kind) ? 'side ' : kind==='add-link'?'simple-add-dialog ':'') + 't-modal';
   dialog.replaceChildren(uiFragment(contents));
+  if(kind==='create-tag')mountAssignment(dialog,library);
   if(kind==='icon-space'||kind==='icon-collection')mountSymbols(dialog,recentSymbols());
   tagEditor = kind === 'edit-link' ? mountTagEditor(dialog.querySelector('#tag-editor'), library,
     link || (route.kind === 'tag' ? { tagIds: [route.id] } : undefined)) : null;
@@ -837,7 +916,10 @@ function saveLink(current, fields, kind, id, context) {
     throw domainError(tr("Esta URL ya está en la colección. Elige otra colección o edita el enlace guardado."));
   }
   const link = { ...(from?.link || { id: newId(), createdAt: new Date().toISOString(), dateSource: 'captured' }), url, title };
-  if (kind !== 'move-link') link.autoTitle = !text(fields.linkTitle);
+  if (kind !== 'move-link') {
+    if(from?.link.url!==url)delete link.evidence;
+    if(!from||from.link.url!==url||from.link.title!==title||!text(fields.linkTitle))editTitle(link,!!text(fields.linkTitle));
+  }
   if (kind !== 'move-link') assignTagNames(current, link, fields.tagNames || []);
   if (from) {
     const index = from.collection.links.indexOf(from.link);
@@ -890,7 +972,7 @@ function saveFolder(current, fields, kind, id) {
     if (!selected) throw domainError(tr("Selecciona un espacio."));
     const added = makeCollection(requiredName(fields.itemName, selected.collections));
     selected.collections.push(added);
-    return { route: ['space', selected.id], message: tr("Colección creada.") };
+    return { createdCollection:added.id, route: ['space', selected.id], message: tr("Colección creada.") };
   }
   if (!space) throw domainError(tr("El espacio ya no está disponible."));
   if (kind === 'rename-space' && space.id !== PERSONAL) {
@@ -928,6 +1010,7 @@ async function submitForm(event) {
   if (!form || committing) return;
   const { kind, id, context } = form;
   const fields = Object.fromEntries(new FormData(event.target));
+  const assignedIds = new Set(form.assignedIds||[]);
   const submit = dialog.querySelector('[type=submit]');
   const error = dialog.querySelector('#form-error');
   const nameInput = event.target.elements.namedItem('itemName') ?? (kind === 'add-link' ? event.target.elements.url : null);
@@ -941,10 +1024,10 @@ async function submitForm(event) {
       let added;
       await commitWorkspace((current) => {
         const name = text(fields.itemName);
-        if (!name) throw domainError(tr("Escribe un nombre para la organización."));
+        if (!name) throw domainError(tr("Escribe un nombre para la biblioteca."));
         if (name.length > 80) throw domainError(tr("Usa un nombre de hasta 80 caracteres."));
         if (current.organizations.some((item) => nameKey(item.name) === nameKey(name))) {
-          throw domainError(tr("Ya existe una organización con ese nombre. Escribe otro."));
+          throw domainError(tr("Ya existe una biblioteca con ese nombre. Escribe otro."));
         }
         added = makeOrganization(name);
         current.organizations.push(added);
@@ -959,7 +1042,10 @@ async function submitForm(event) {
       if (kind === 'create-tag') {
         const tag = createTag(current, fields.itemName);
         tag.color = Object.hasOwn(tagColors, fields.tagColor) ? fields.tagColor : tagColor(tag);
-        result = { route: ['tag', tag.id], message: tr("Etiqueta creada.") };
+        const entries=allLinks(current).filter(({link})=>assignedIds.has(link.id));
+        if(entries.length!==assignedIds.size)throw domainError(tr('La selección cambió'));
+        for(const {link} of entries)assignTagNames(current,link,[tag],{merge:true});
+        result = { createdTag:tag.id, message: tr("Etiqueta creada.") };
       } else if (kind === 'rename-tag') {
         renameTag(current, id, fields.itemName);
         if (Object.hasOwn(tagColors, fields.tagColor)) findTag(current, id).color = fields.tagColor;
@@ -999,11 +1085,18 @@ async function submitForm(event) {
       } else result = ['add-link', 'edit-link', 'move-link'].includes(kind)
         ? saveLink(current, fields, kind, id, context) : saveFolder(current, fields, kind, id);
     });
+    if(result.createdCollection)void recordCollection(originId,result.createdCollection,{saved:false});
     if(fields.iconId && fields.iconId!=='folder')preference('recent-icons',[...new Set([fields.iconId,...recentSymbols()])].slice(0,6).join(','));
     const closed=result.reopenPosition?new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true})):null;
     dialog.close();
     if(closed)await closed;
     if (library.id !== originId) return;
+    if(result.createdTag){
+      if(route.kind==='tags'){
+        tagState={ids:[result.createdTag],alpha:tagState.alpha};query='';limit=60;renderContent();
+        app.querySelector('.active-tags button')?.focus();
+      }else go('tag',result.createdTag);
+    }
     if (result.route) go(...result.route);
     if (result.showCollection) {
       const item = getLink(library,result.addedLink,result.showCollection);
@@ -1029,18 +1122,20 @@ async function submitForm(event) {
   }
 }
 
-async function deleteLink(id, context) {
+async function deleteLink(id, context, groupId) {
   let reverse;
   if (await commit((current) => {
     const found = getLink(current, id, context);
     if (!found) throw domainError(tr("El enlace ya no está en la biblioteca."));
+    if(groupId&&(found.link.quickGroup?.id!==groupId||found.collection.id!==context))throw domainError(tr("El destino cambió. Vuelve a elegirlo."));
     const index = found.collection.links.indexOf(found.link);
     reverse = { original: found.collection.id, index, removed: found.link, pinnedBefore: [...pinRefs(current)] };
     found.collection.links.splice(index, 1);
-  })) notify(tr("Enlace eliminado."), reverse);
+  })) {notify(tr("Enlace eliminado."), reverse);return true;}
 }
 
-async function undoChange() {
+async function undoChange(expectedId) {
+  if(expectedId&&undo?.removed?.id!==expectedId)throw domainError(tr("El destino cambió. Vuelve a elegirlo."));
   const change = undo;
   if (!change) return;
   if(change.kind==='archive'){
@@ -1235,6 +1330,8 @@ document.addEventListener('click', async (event) => {
         document.querySelector('#contenido')?.focus({ preventScroll: true });
         break;
       case 'choose-org': chooseOrganization(target); break;
+      case 'origins': showOrigins(connectionContext(library.id),id); break;
+      case 'graph': if(graphEnabled)showGraph(connectionContext(library.id),undefined,id); break;
       case 'open-search': commandSearch.open(target); break;
       case 'set-collection-view':
         if (!['cards', 'list'].includes(id)) break;
@@ -1243,6 +1340,10 @@ document.addEventListener('click', async (event) => {
         document.querySelector(`[data-action="set-collection-view"][data-id="${id}"]`)?.focus({ preventScroll: true });
         break;
       case 'activate-org': activateOrganization(id); break;
+      case 'tag-menu': showMenu(target,'tag');break;
+      case 'fold-tags': tagState.fold=!tagState.fold;renderContent();restoreControl('fold-tags');break;
+      case 'tag-clear-search':query='';renderContent();app.querySelector('#library-filter')?.focus();break;
+      case 'tag-bare':tagState.ids=[];tagState.bare=!tagState.bare;limit=60;renderContent();restoreControl('tag-bare');break;
       case 'tag-order':
         tagState.alpha=!tagState.alpha;renderContent();restoreControl('tag-order');break;
       case 'remove-filter':
@@ -1251,7 +1352,7 @@ document.addEventListener('click', async (event) => {
         (app.querySelector('[data-action="remove-filter"]') ?? app.querySelector('#library-filter'))?.focus();
         break;
       case 'tag-reset':
-        tagState.ids=[];query='';limit=60;renderContent();app.querySelector('#library-filter')?.focus();break;
+        tagState.ids=[];tagState.bare=false;query='';limit=60;renderContent();app.querySelector('#library-filter')?.focus();break;
       case 'clear-collection-filters':
         collectionTagFilter = ''; query = ''; limit = 60;
         document.querySelector('#search').value = '';
@@ -1348,7 +1449,7 @@ document.addEventListener('click', async (event) => {
           pendingDrop = { orgId: library.id, collectionId: found.collection.id, beforeId };
         } else {
           let change;
-          await commit((current) => { change = transferLink(current, id, found.collection.id, { position, manual: true }); },{contentOnly:true});
+          await commit((current) => { change = transferLink(current, id, found.collection.id, { position, manual: true }); },{contentOnly:true,reorderedCard:found.collection.id});
           notify(tr("Posición guardada."), { kind: 'collection-command', change });
         }
         break;
@@ -1418,7 +1519,7 @@ document.addEventListener('change', (event) => {
     const id=event.target.dataset.combine;
     const ids=new Set(tagState.ids);
     if(event.target.checked)ids.add(id);else ids.delete(id);
-    tagState.ids=[...ids];
+    tagState.ids=[...ids];tagState.bare=false;limit=60;
     const top=event.target.closest('.tag-directory').scrollTop;
     renderContent();
     const directory=app.querySelector('.tag-directory');
@@ -1471,7 +1572,7 @@ window.addEventListener('hashchange', () => {
   limit = 60;
   if (dialog.open) dialog.close();
   const changed = render();
-  if (changed) announcer.textContent = tr("Organización activa: {0}.", library.name);
+  if (changed) announcer.textContent = tr("Biblioteca activa: {0}.", library.name);
   window.scrollTo(0, 0);
   document.querySelector('#contenido h1').focus({ preventScroll: true });
 });
@@ -1483,6 +1584,7 @@ channel?.addEventListener('message', async () => {
     if (updated.revision <= workspace.revision) return;
     workspace = updated;
     render();
+    for (const panel of document.querySelectorAll('dialog.connections[open]')) panel.dispatchEvent(new Event('refresh'));
   } catch {
     notify(tr("No se pudo actualizar la biblioteca. Recarga la página para volver a intentarlo."));
   }
@@ -1492,6 +1594,13 @@ app.replaceChildren(uiFragment(`<main id="contenido"><p class="loading">${tr("Ab
 try {
   workspace = await readLibrary();
   await refreshPreviewCatalog();
+  if(extension){
+    if(location.hash==='#resume'){
+      const last=!extension.extension?.inIncognitoContext && preference('view:'+preference('organization'));
+      history.replaceState(null,'',last && last.startsWith('#org/')?last:location.pathname);
+    }
+    void registerLibrary(navigate).catch(()=>{});
+  }
   ready = true;
   render();
   if (extension?.runtime?.id && route.kind !== 'import' && !preference('profile-intro') && workspace.organizations.every(org => !allLinks(org).length)) {

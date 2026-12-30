@@ -12,7 +12,7 @@ const shortcuts=[['dashboard',tr("Resumen"),'dashboard'],['all',tr("Todos los en
 const format=n=>new Intl.NumberFormat(locale).format(n);
 const total=n=>n===1?tr("1 resultado"):format(n)+` ${tr("resultados")}`;
 
-export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOrganization,canOpen}){
+export function setupCommandSearch({origins,getWorkspace,getActiveId,navigate,activateOrganization,canOpen}){
   const panel=document.createElement('dialog');
   panel.className='command-search';
   panel.setAttribute('aria-label',tr("Buscar en tu biblioteca"));
@@ -20,6 +20,7 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
     <button data-command="clear" aria-label="${tr("Borrar búsqueda")}" hidden>${icon('close')}</button>
     <button data-command="close" aria-label="${tr("Cerrar búsqueda")}"><kbd>Esc</kbd></button></div>
     <div class="command-scope"><select id="command-scope" aria-label="${tr("Buscar en")}"></select>
+    <select id="command-origin" aria-label="${tr('Origen')}"></select>
     <select id="command-type" aria-label="${tr("Tipo de resultado")}">${Object.entries(searchTypes).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}</select></div>
     <div id="command-results" role="listbox" aria-label="${tr("Resultados de búsqueda")}"></div>
     <div class="command-extra"></div>
@@ -54,13 +55,13 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
       const detail=[r.url?new URL(r.url).hostname:null,path].filter(Boolean).join(' · ');
       return `<div id="command-result-${i}" role="option" data-heading="${label}" aria-selected="false" data-search-result="${i}">
         ${icon(r.image||glyph[r.type])}<span><strong>${h(r.name)}</strong>${detail?'<small>'+h(detail)+'</small>':''}</span>
-        <span class="command-result-action"><span>${action}</span>${icon(r.url?'arrow':'chevron')}</span></div>`;
+        ${r.url&&r.id?`<button data-origins="${i}">${tr('Origen')}</button>`:''}<span class="command-result-action"><span>${action}</span>${icon(r.url?'arrow':'chevron')}</span></div>`;
     }).join('')));
     let message=home?'':total(group.length);
     extra.replaceChildren();
     if(!visible.length){
       const other=!!results.length, wider=org&&getWorkspace().organizations.length>1;
-      const text=other?tr("Ver los resultados de otros tipos"):wider?tr("Buscar en todas las organizaciones"):tr("Borrar búsqueda y filtros");
+      const text=other?tr("Ver los resultados de otros tipos"):wider?tr("Buscar en todas las bibliotecas"):tr("Borrar búsqueda y filtros");
       message=input.value.trim()?tr("Sin coincidencias para «{0}»",input.value.trim()):tr("No hay resultados de este tipo.");
       extra.replaceChildren(uiFragment(`<p>${h(message)}</p><button class="button" data-command="${other?'all':wider?'wider':'reset'}">${text}</button>`));
     }else if(!home&&visible.length<group.length){
@@ -74,7 +75,7 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
   }
   function initial(){
     const org=getWorkspace().organizations.find(o=>o.id===scope.value);
-    if(!org)return getWorkspace().organizations.map(o=>({type:'organization',orgId:o.id,name:o.name,path:tr("Organización")}));
+    if(!org)return getWorkspace().organizations.map(o=>({type:'organization',orgId:o.id,name:o.name,path:tr("Biblioteca")}));
     const pins=pinnedEntries(org).map(({link,collection})=>link?
       {type:'link',url:link.url,name:link.title,path:tr("Anclado")}:
       {type:'collection',id:collection.id,name:collection.name,orgId:org.id,path:tr("Colección anclada")});
@@ -87,7 +88,7 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
     limit=6;select(-1);visible=[];results=[];
     list.replaceChildren();extra.replaceChildren();$('.command-count').textContent='';
     $('[data-command=clear]').hidden=!input.value;
-    home=!input.value.trim()&&type.value==='all';
+    home=!$('#command-origin').value&&!input.value.trim()&&type.value==='all';
     list.setAttribute('aria-busy',String(!home));
     for(const o of type.options)o.textContent=searchTypes[o.value];
     if(home){results=initial();render();return;}
@@ -96,7 +97,8 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
       try{
         const found=await searchWorkspace(getWorkspace(),input.value,{scope:scope.value,activeId:getActiveId(),signal});
         if(signal.aborted||!panel.open)return;
-        results=found;render();
+        const source=$('#command-origin').value;
+        results=source?found.filter(r=>r.sources?.includes(source)):found;render();
       }catch{
         if(signal.aborted)return;
         const message=tr("No se pudo completar la búsqueda.");
@@ -115,12 +117,17 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
   input.oninput=e=>{if(!e.isComposing)run(100);};
   input.oncompositionstart=()=>{stop();select(-1);visible=[];list.replaceChildren();extra.replaceChildren();};
   input.oncompositionend=()=>run(100);
+  $('#command-origin').onchange=()=>{type.value='all';run();};
   scope.onchange=()=>{input.focus();run();};
   type.onchange=()=>{
     input.focus();limit=6;
     if(!home&&input.value.trim()&&results.length)render();else run();
   };
   panel.onclick=e=>{
+    if(e.target.hasAttribute('data-origins')){
+      const r=visible[Number(e.target.dataset.origins)];
+      return origins(r.orgId,r.id);
+    }
     const row=e.target.closest('[data-search-result]');
     if(row)return execute(Number(row.dataset.searchResult));
     const cmd=e.target.closest('[data-command]')?.dataset.command;
@@ -151,7 +158,12 @@ export function setupCommandSearch({getWorkspace,getActiveId,navigate,activateOr
     if(panel.open){input.focus();return;}
     if(!canOpen())return;
     trigger=source;
-    scope.replaceChildren(new Option(tr("Todas las organizaciones"),'all'),...getWorkspace().organizations.map(o=>new Option(o.name,o.id)));
+    const hosts=new Set();
+    for(const o of getWorkspace().organizations)for(const s of o.spaces)for(const c of s.collections)for(const l of c.links)
+      for(const ref of l.references||[])hosts.add(new URL(ref.url).hostname);
+    $('#command-origin').replaceChildren(new Option(tr('Origen'),''),...[...hosts].sort().map(name=>new Option(name,name)));
+    $('#command-origin').hidden=!hosts.size;
+    scope.replaceChildren(new Option(tr("Todas las bibliotecas"),'all'),...getWorkspace().organizations.map(o=>new Option(o.name,o.id)));
     scope.value=getActiveId();type.value='all';input.value='';
     panel.showModal();input.focus();run();
   }};
