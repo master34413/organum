@@ -51,7 +51,12 @@ export async function captureRequest(id, command) {
   });
 }
 
-export async function commitCaptureRequest(id, apply) {
+export async function commitCaptureRequest(id, apply, immediate) {
+  // For one-shot captures, commit the receipt and library together. Never
+  // persist a draft, source URLs, or the page contents in the request store.
+  const fingerprint = immediate && Array.from(new Uint8Array(await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(JSON.stringify(immediate))
+  ))).join('-');
   const db = await connect();
   return new Promise((resolve, reject) => {
     const tx = db.transaction([store, 'captureRequests'], 'readwrite');
@@ -59,14 +64,17 @@ export async function commitCaptureRequest(id, apply) {
     const read = requests.get(id);
     let result, failure;
     read.onsuccess = () => {
-      const record = read.result;
+      const record = read.result ?? (immediate && {fingerprint, createdAt:Date.now()});
+      if (record && fingerprint !== record.fingerprint) {
+        failure = new Error(tr("El identificador del guardado pertenece a otra solicitud.")); tx.abort(); return;
+      }
       if (!record) { failure = new Error(tr("No se encontró la solicitud. Vuelve a guardar.")); tx.abort(); return; }
       if (record.status === 'committed') { result = record.result; return; }
       const current = library.get(key);
       current.onsuccess = () => {
         try {
           const workspace = migrateWorkspace(current.result);
-          result = apply(workspace, record.command);
+          result = apply(workspace, immediate ?? record.command);
           assignColors(workspace);
           workspace.organizations.forEach(cleanPins);
           workspace.revision = (workspace.revision || 0) + 1;
@@ -80,13 +88,13 @@ export async function commitCaptureRequest(id, apply) {
   });
 }
 
-export async function cleanCaptureRequests(protectedIds = []) {
+export async function cleanCaptureRequests(protectedIds = [], prefix = '') {
   const db = await connect();
   const retained = new Set(protectedIds);
   return new Promise((resolve, reject) => {
     const tx = db.transaction('captureRequests', 'readwrite'), cursor = tx.objectStore('captureRequests').openCursor();
     cursor.onsuccess = () => { const entry = cursor.result; if (!entry) return;
-      if (!retained.has(entry.key) && entry.value.status === 'committed' && entry.value.completedAt < Date.now() - 7 * 86400000) entry.delete();
+      if (String(entry.key).startsWith(prefix) && !retained.has(entry.key) && entry.value.status === 'committed' && entry.value.completedAt < Date.now() - 7 * 86400000) entry.delete();
       entry.continue();
     };
     tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);

@@ -3,13 +3,15 @@ import { uiFragment } from './ui-fragment.js';
 import { tr } from './i18n.js';
 import { icon } from './icons.js';
 import './preview-settings.css';
+import {extension} from './extension/platform.js';
+import {collectorEnabled} from './extension/features.js';
 
-function toggle(key, image, label, description) {
+function toggle(key, image, label, description, scope='cover') {
   return `<label class="preview-row">
     ${icon(image)}
     <span><strong id="${key}-title">${label}</strong>
     <small id="${key}-help">${description}</small></span>
-    <input type="checkbox" role="switch" data-cover-setting="${key}" disabled
+    <input type="checkbox" role="switch" data-${scope}-setting="${key}" disabled
       aria-labelledby="${key}-title" aria-describedby="${key}-help">
   </label>`;
 }
@@ -46,6 +48,7 @@ export function openPreviewSettings() {
     <div class="preview-heading">${icon('gear')}<h2 id="preview-title">${tr('Ajustes')}</h2>
       <button class="icon-button" type="button" aria-label="${tr('Cerrar')}">${icon('close')}</button>
     </div>
+    ${extension && collectorEnabled ? toggle('keepOrigin','link',tr('Conservar origen al guardar en lote'),tr('Recuerda dónde encontraste cada enlace. Puedes desmarcarlo para un lote concreto.'),'batch') : ''}
     <h3>${tr('Portadas de enlaces')}</h3>
     <p>${tr('Para todas las bibliotecas de este navegador.')}</p>
     ${toggle('autoCovers','image',tr('Obtener portadas automáticamente'),tr('Consulta los sitios HTTPS y sus imágenes al guardar enlaces o ver la galería. No envía cookies.'))}
@@ -55,6 +58,25 @@ export function openPreviewSettings() {
     <p>${tr('Borra las imágenes guardadas y desactiva la descarga automática.')}</p>
     <div role="status" data-cover-status>${tr('Los cambios se guardan automáticamente.')}</div>`);
   root.querySelector('button').onclick = () => root.close();
+  const keep=root.querySelector('[data-batch-setting]');
+  if(keep){
+    const key='organum:keep-origin';
+    const status=root.querySelector('[data-cover-status]');
+    extension.storage.local.get(key).then(values=>{
+      keep.checked=values[key]===true;
+      keep.disabled=false;
+    }).catch(()=>{status.textContent=tr('No se pudieron cargar los ajustes. Cierra y vuelve a abrir Ajustes.');});
+    keep.onchange=async()=>{
+      keep.disabled=true;
+      try{
+        await extension.storage.local.set({[key]:keep.checked});
+        status.textContent=tr('Los cambios se guardan automáticamente.');
+      }catch{
+        keep.checked=!keep.checked;
+        status.textContent=tr('No se pudo guardar. Vuelve a intentarlo.');
+      }finally{keep.disabled=false;}
+    };
+  }
   bindPreviewOptions(root,confirmClear).catch(() => {
     root.querySelector('[data-cover-status]').textContent=tr('No se pudieron cargar los ajustes. Cierra y vuelve a abrir Ajustes.');
   });

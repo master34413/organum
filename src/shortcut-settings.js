@@ -14,10 +14,10 @@ export function setupShortcutSettings(root = document) {
   const panel = document.createElement('dialog');
   panel.className = 'shortcut-settings';
   panel.setAttribute('aria-labelledby','shortcut-title');
-  panel.replaceChildren(uiFragment(`<header><div><h2 id="shortcut-title">${tr('Atajos de teclado')}</h2><p>${tr('Guarda la página actual sin salir de ella.')}</p></div><button type="button" class="icon-button" data-shortcut-close aria-label="${tr('Cerrar ajustes de atajos')}">${icon('close')}</button></header>
-    <dl>${[['open-collections',tr('Guardar página en colección'),tr('Elegir destino sin salir de la web')],['_execute_action',tr('Abrir el panel para guardar'),tr('Pestaña actual o varias pestañas')]].map(([id,title,description])=>`<div><dt>${title}<small>${description}</small></dt><dd data-shortcut="${id}">${tr('Consultando…')}</dd></div>`).join('')}</dl>
-    <p>${tr('Funcionan mientras este navegador está activo.')}</p><p class="shortcut-error" role="alert" hidden></p>
-    <footer><button type="button" class="button primary" data-shortcut-change>${tr('Cambiar atajos')}</button><button type="button" class="button" data-shortcut-launch>${tr('Guardar página en colección')}</button><button type="button" class="button" data-shortcut-retry hidden>${tr('Reintentar')}</button></footer><p role="status" class="sr-only"></p>`));
+  panel.replaceChildren(uiFragment(`<header><div><h2 id="shortcut-title">${tr('Atajos de teclado')}</h2><p>${tr('Funcionan mientras este navegador está activo.')}</p></div><button type="button" class="icon-button" data-shortcut-close aria-label="${tr('Cerrar ajustes de atajos')}">${icon('close')}</button></header>
+    <dl>${[['open-collections',tr('Abrir el dock de Organum')],['save-current-page',tr('Guardar la página actual en Organum')],['select-links',tr('Activar selector de enlaces')]].map(([id,title])=>`<div><dt>${title}</dt><dd data-shortcut="${id}">${tr('Consultando…')}</dd></div>`).join('')}</dl>
+    <p class="shortcut-error" role="alert" hidden></p>
+    <footer><button type="button" class="button primary" data-shortcut-change>${tr('Cambiar atajos')}</button><button type="button" class="button" data-shortcut-retry hidden>${tr('Reintentar')}</button></footer><p role="status" class="sr-only"></p>`));
   document.body.append(panel);
   let trigger, previous;
   async function refresh() {
@@ -51,7 +51,7 @@ export function setupShortcutSettings(root = document) {
     if (event.target.closest('[data-shortcut-retry]')) void refresh();
     try {
       if (event.target.closest('[data-shortcut-change]')) await openShortcutSettings();
-      if (event.target.closest('[data-shortcut-launch]')) await launchCollections();
+
     } catch (error) {
       const node = panel.querySelector('.shortcut-error'); node.hidden = false;
       node.textContent = error.message || tr('No se pudo abrir la ventana. Vuelve a intentarlo.');

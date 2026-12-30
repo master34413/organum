@@ -24,3 +24,17 @@ test('Only bounded inline raster icons can enter the local cache', () => {
     'data:image/png;base64,<>',png+'A'.repeat(262144),'blob:example','javascript:void(0)'])
     assert.equal(inlineIcon(value),'');
 });
+
+test('mobile and short addresses share their packaged destination favicon',()=>{
+  for(const host of ['youtu.be','m.youtube.com','music.youtube.com'])
+    assert.equal(bundledIcon('https://'+host+'/example'),'/site-icons/youtube.png');
+  assert.equal(bundledIcon('https://gist.github.com/demo'),'/site-icons/github.png');
+  assert.equal(bundledIcon('https://youtu.be.example.org/demo'),'');
+});
+
+test('Spotify localized tracks and share links have a local favicon',()=>{
+  for(const host of ['open.spotify.com','www.spotify.com','spotify.link','spotify.app.link'])
+    assert.equal(bundledIcon('https://'+host+'/intl-es/track/abc?si=123'),'/site-icons/spotify.png');
+  assert.ok(existsSync('extension/site-icons/spotify.png'));
+  assert.equal(bundledIcon('https://open.spotify.com.example.org/track/abc'),'');
+});

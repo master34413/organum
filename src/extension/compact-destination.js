@@ -13,7 +13,7 @@ import './compact-destination.css';
 export function mountCompactDestination({form,getWorkspace,getDestination,onSelect,recents,activeOrganizationId}) {
   const panel=document.createElement('section');panel.className='compact-destination';
   panel.setAttribute('aria-label',tr('Guardar en'));
-  panel.replaceChildren(uiFragment(`<div class="picker-scopes"><select aria-label="${tr('Organización')}"></select><select aria-label="${tr('Espacio')}" id="picker-space"></select></div>
+  panel.replaceChildren(uiFragment(`<div class="picker-scopes"><select aria-label="${tr('Biblioteca')}"></select><select aria-label="${tr('Espacio')}" id="picker-space"></select></div>
   <div class="compact-destination-tools search-tools"><label><span class="sr-only">${tr('Buscar colecciones')}</span>${icon('search')}<input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="compact-collections" placeholder="${tr('Buscar colecciones…')}" autocomplete="off"></label><button type="button" class="button" id="picker-new"> + ${tr('Crear colección')}</button></div>
   <div id="picker-create" hidden><details><summary aria-label="${tr('Icono y color')}">${destinationIcon({color:'violeta'})}</summary><div class="quick-appearance"><div class="quick-symbols"></div>${colorPicker()}</div></details><input type="text" maxlength="120" aria-label="${tr('Nueva colección')}" placeholder="${tr('Nueva colección')}"><button type="button" aria-label="${tr('Volver a colecciones')}">${icon('close')}</button></div><div class="picker-columns"><span class="compact-group"></span><span>${tr('Espacio')}</span><span>${tr('Enlaces')}</span></div><div class="picker-rows"><div id="compact-collections" role="listbox" aria-label="${tr('Colecciones')}"></div></div><div class="compact-empty" hidden>${tr('No hay colecciones con ese nombre.')}<button type="button">${tr('Borrar búsqueda')}</button></div><p class="sr-only" role="status"></p><p class="compact-chosen"></p>`));
   form.querySelector('.capture-destination').before(panel);
@@ -40,7 +40,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
       select((active+(event.key==='ArrowDown'?1:-1)+visible.length)%visible.length,true);
     }
   });
-  const motion=matchMedia('(pointer: coarse)');
+  const motion=matchMedia(document.documentElement.classList.contains('dock-mode')?'(pointer: coarse), (max-width:409px)':'(pointer: coarse)');
   let rowHeight=motion.matches?40:29;
   let saved,records=recents||[],visible=[],active=-1;
   let all=[],catalog=[],byId=new Map(),first=-1,last=-1,chosenId;
@@ -54,7 +54,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     list.style.setProperty('--after',(visible.length-end)*rowHeight+'px');
     list.replaceChildren(uiFragment(visible.slice(start,end).map((row,offset)=>{
       const i=start+offset, chosen=chosenId===row.id;
-      return `<div id="compact-option-${i}" role="option" aria-setsize="${visible.length}" aria-posinset="${i+1}" aria-selected="${chosen}" ${saved?.organizationId===row.orgId&&saved.collectionId===row.id?'data-saved="✓ '+(locale==='es'?'Guardado':'Saved')+'"':''} data-destination="${i}" title="${html(row.space+' / '+row.name)}">${destinationIcon(row,row,row.quick)}<span>${html(row.name)}</span><small>${html(row.space)}</small><small>${row.count}</small></div>`;
+      return `<div id="compact-option-${i}" role="option" aria-setsize="${visible.length}" aria-posinset="${i+1}" aria-selected="${chosen}" ${saved?.organizationId===row.orgId&&saved.collectionId===row.id?'data-saved="✓ '+(locale==='es'?'Guardado':'Saved')+'"':''} data-quick="${!!row.quick}" data-destination="${i}" title="${html(row.space+' / '+row.name)}">${destinationIcon(row,row,row.quick)}<span>${html(row.name)}</span><small>${html(row.space)}</small><small>${row.count}</small></div>`;
     }).join('')));
     mark();
   }
@@ -89,6 +89,7 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     const recent=terms.length?[]:recentCollections(catalog,records,3);
     visible=terms.length?catalog.filter(row=>terms.every(term=>row.key.includes(term))):
       recent.length?[...recent,...catalog.filter(row=>!recent.includes(row))]:catalog;
+    if(!terms.length)visible=[...visible.filter(r=>r.quick),...visible.filter(r=>!r.quick)];
     const count=terms.length
       ? (visible.length===1?tr('1 resultado'):tr('{0} resultados',visible.length))
       : (visible.length===1?'1 '+tr('colección'):tr('{0} colecciones',visible.length));
@@ -104,7 +105,8 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     draw(true);
     select(active);
   }
-  function refresh(){
+  function refresh(keepSpace=false){
+    const spaceId=keepSpace?space.value:"";
     const workspace=getWorkspace(),selected=getDestination();
     const org=workspace.organizations.find(o=>o.id===selected.organizationId)||
       workspace.organizations.find(o=>o.id===activeOrganizationId)||workspace.organizations[0];
@@ -117,6 +119,11 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     for(const row of catalog)Object.assign(row,lookup.get(row.id));
     if(!inbox.collection && inbox.space)catalog.unshift({orgId:org.id,id:'__later__',quick:true,name:tr('Organizar después'),spaceId:inbox.space.id,space:inbox.space.name,count:0});
     all=catalog;
+    space.options[0].disabled=!create.hidden;
+    if(spaceId && org.spaces.some(s=>s.id===spaceId)){
+      space.value=spaceId;
+      catalog=all.filter(row=>row.spaceId===spaceId);
+    }
     for(const row of catalog)row.key=foldSearch(row.name+' '+row.space);
     byId=new Map(catalog.map(row=>[row.id,row]));
     active=-1;summary();filter();
@@ -129,7 +136,11 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
   }
   empty.querySelector('button').onclick=()=>{input.value='';filter();input.focus({preventScroll:true});};
   list.addEventListener('scroll',()=>draw(),{passive:true});
-  new ResizeObserver(()=>draw()).observe(list);
+  new ResizeObserver(()=>{
+    const size=(list.offsetWidth-list.clientWidth)+'px';
+    if(panel.style.getPropertyValue('--scrollbar-size')!==size)panel.style.setProperty('--scrollbar-size',size);
+    draw();
+  }).observe(list);
   motion.onchange=()=>{rowHeight=motion.matches?40:29;draw(true);select(active);};
   input.addEventListener('input',()=>filter(true));
   input.addEventListener('keydown',event=>{
@@ -176,7 +187,14 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
     }
     if(event.target===name&&event.key==='Enter'){event.preventDefault();submit.click();}
   });
+  const field=document.createElement('label');
+  field.className='creation-field';
+  const path=document.createElement('span');
+  path.id='creation-path';
+  name.before(field);field.append(path,name);
+  name.setAttribute('aria-describedby',path.id);
   function updateRows(){
+    path.textContent=path.title=[scope.selectedOptions[0]?.text,space.selectedOptions[0]?.text].filter(Boolean).join(' / ');
     catalog=all.filter(row=>!space.value||row.spaceId===space.value);
     filter();summary();
   }
@@ -198,7 +216,11 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
   scope.addEventListener('change',()=>{rows.inert=empty.inert=tones.open=false;rows.append(submit);submit.querySelector('span').textContent=tr('Guardar');create.hidden=true;panel.removeAttribute('data-creating');input.value='';onSelect({orgId:scope.value});refresh();input.focus({preventScroll:true});});
   refresh();
   return {
-    created(result,fields,undo){
+    updateRecents(next){
+      records=next;
+      refresh(true);
+    },
+    created(result,fields,undo,open){
       saved=result;
       const org=getWorkspace().organizations.find(o=>o.id===result.organizationId);
       const dest=org.spaces.find(s=>s.id===result.spaceId);
@@ -217,13 +239,19 @@ export function mountCompactDestination({form,getWorkspace,getDestination,onSele
       restore();
       panel.querySelector('[role=status]').textContent=tr('Enlace guardado en {0}.',result.path);
       panel.querySelector('#undo-save')?.remove();
+      panel.querySelector('#open-saved')?.remove();
+      const view=document.createElement('button');
+      view.type='button';view.id='open-saved';view.textContent=tr('Ir a la colección');
+      view.title=result.path;
+      view.onclick=open;
+      panel.querySelector('.picker-columns').append(view);
       const button=document.createElement('button');
       button.type='button';button.id='undo-save';button.textContent=tr('Deshacer');
       button.setAttribute('aria-label',tr('Deshacer')+' · '+result.path);
       panel.querySelector('.picker-columns').append(button);
       button.onclick=async()=>{
         if(!await undo())return;
-        saved=null;item.links.length=0;button.remove();
+        saved=null;item.links.length=0;button.remove();view.remove();
         restore();
         panel.querySelector('[role=status]').textContent=tr('Guardado deshecho');
       };

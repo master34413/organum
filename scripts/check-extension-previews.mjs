@@ -218,6 +218,57 @@ try {
   await page.waitForFunction(()=>document.querySelector('#contenido h1')?.innerText.includes('Vacío'));
   assert.equal(await page.locator('#contenido [data-action=space-menu]').count(),0);
   assert.equal(await page.locator('.rail [data-action=space-menu][data-id=vacant]').count(),1);
-  const report={confirmBeforeOpening:true,inlineBar:true,bundledPin:true,emptySpaceMenu:true,themeAndCollectionColors:true,quickTitlesAndUndo:true,permissionRequired:true,noFetchBeforePermission:true,metadataFetched:true,imageDecodedAndCompressed:true,galleryCover:true,titlePreserved:true,cachedOffline:true,failedRefreshPreservesImage:true,privateUrlRejected:true,cacheEvictsOldest:true};
+  // Exercise both paths through the real decoder and IndexedDB, with no live sites.
+  await worker.evaluate(bytes=>{
+    self.fetch=async url=>{
+      let type='text/html',body='';
+      if(url==='https://x.com/Digitalli509')body='<meta property="og:image" content="https://pbs.twimg.com/profile_images/123/avatar_normal.jpg">';
+      else if(url==='https://www.tiktok.com/@demo/video/123')body='<meta property="og:image" content="https://p16.tiktokcdn.com/expired">';
+      else if(url.startsWith('https://www.tiktok.com/oembed?')){
+        type='application/json';body=JSON.stringify({thumbnail_url:'https://p16.tiktokcdn.com/fresh'});
+      }else if(url==='https://www.amazon.com.mx/dp/B012345678')body='<img id="landingImage" src="https://m.media-amazon.com/images/I/mock.jpg">';
+      else if(url==='https://open.spotify.com/track/0123456789012345678901')body='<title>Song</title>';
+      else if(url==='https://open.spotify.com/oembed?url=https%3A%2F%2Fopen.spotify.com%2Ftrack%2F0123456789012345678901'){
+        type='application/json';body=JSON.stringify({thumbnail_url:'https://i.scdn.co/image/abc123'});
+      }else if(['https://pbs.twimg.com/profile_images/123/avatar_normal.jpg','https://p16.tiktokcdn.com/fresh','https://m.media-amazon.com/images/I/mock.jpg','https://i.scdn.co/image/abc123'].includes(url)){
+        type='image/png';body=new Uint8Array(bytes);
+      }else throw Error('Unexpected URL');
+      const res=new Response(body,{headers:{'Content-Type':type}});
+      Object.defineProperty(res,'url',{value:url});
+      return res;
+    };
+  },Array.from(image));
+  const artUrls=['https://www.tiktok.com/@demo/video/123','https://www.amazon.com.mx/Camera/dp/B012345678?ref=demo','https://open.spotify.com/intl-es/track/0123456789012345678901?si=private'];
+  for(const url of artUrls){
+    const result=await page.evaluate(url=>chrome.runtime.sendMessage({type:'preview:fetch',url}),url);
+    assert.equal(result.hasImage,true,JSON.stringify(result));
+  }
+  await page.reload();
+  const types=await page.evaluate(async urls=>{
+    const read=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+    const db=await read(indexedDB.open('enlaces-previews'));
+    return Promise.all(urls.map(async url=>(await read(db.transaction('images').objectStore('images').get(url))).blob.type));
+  },artUrls);
+  assert.deepEqual(types,artUrls.map(()=>'image/webp'));
+  await page.evaluate(async()=>{
+    const open=indexedDB.open('enlaces-local');
+    const db=await new Promise(resolve=>{open.onsuccess=()=>resolve(open.result);});
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('library','readwrite'),store=tx.objectStore('library'),req=store.get('main');
+      req.onsuccess=()=>{
+        const ws=req.result;
+        ws.organizations[0].spaces[0].collections[0].links=['Digitalli509','other'].map(id=>({id,url:'https://x.com/'+id,title:'@'+id,createdAt:'2026-01-01T00:00:00Z'}));
+        store.put(ws,'main');
+      };
+      tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+    });
+    db.close();
+    await chrome.runtime.sendMessage({type:'preview:fetch',url:'https://x.com/Digitalli509'});
+  });
+  await page.goto(root+'/index.html#org/demo/collection/photos');await page.reload();
+  await page.waitForFunction(()=>document.querySelector('.profile-avatar img')?.naturalWidth>0);
+  assert.equal(await page.locator('[data-link-id="other"] .profile-avatar strong').innerText(),'O');
+  assert.equal(await page.locator('[data-link-id="other"] .profile-avatar + span').innerText(),'@other');
+  const report={xProfile:true,amazonAndSpotifyOffline:true,confirmBeforeOpening:true,inlineBar:true,bundledPin:true,emptySpaceMenu:true,themeAndCollectionColors:true,quickTitlesAndUndo:true,permissionRequired:true,noFetchBeforePermission:true,metadataFetched:true,imageDecodedAndCompressed:true,galleryCover:true,titlePreserved:true,cachedOffline:true,failedRefreshPreservesImage:true,privateUrlRejected:true,cacheEvictsOldest:true};
   writeFileSync('.tmp/extension/previews-report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 } finally {await context.close();await new Promise(resolve=>server.close(resolve));}

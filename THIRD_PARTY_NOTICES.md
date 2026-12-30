@@ -6,3 +6,5 @@
 
 The extension bundles Lucide SVG icons. The build copies Lucide's full license into the extension package. Dependency versions and transitive dependencies are recorded in `package-lock.json`; their license files remain distributed with their respective npm packages.
 - DOMPurify (dompurify): Apache License 2.0, Copyright Cure53 and contributors. https://github.com/cure53/DOMPurify
+
+- Spotify favicon, used to identify Spotify links. Source: https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png

@@ -1,7 +1,9 @@
+import {restoreEvidence} from './link-evidence.js';
 import { folderSymbols } from './folder-symbols.js';
 import { collectionPalettes } from './collection-palette.js';
 import { validSpaceColor } from './space-colors.js';
 import { tr } from './i18n.js';
+import { mergeReferences } from './references.js';
 import { importedDates } from './link-dates.js';
 import { pinRefs, savePins } from './pinned-links.js';
 import { tagColors } from './tag-colors.js';
@@ -86,11 +88,11 @@ export function parseDocument(root) {
   if (root?.format === backupFormat && [2, 3, 4, 5, 6].includes(root.version)) {
     const found = new Set();
     if (!Array.isArray(root.organizations) || !root.organizations.length) {
-      throw new Error(tr("El respaldo no contiene organizaciones. Selecciona otro archivo."));
+      throw new Error(tr("El respaldo no contiene bibliotecas. Selecciona otro archivo."));
     }
     const organizations = root.organizations.map((entry) => {
       if (!validOrganizationId(entry?.id) || !text(entry.name) || !Array.isArray(entry.spaces) || found.has(entry.id)) {
-        throw new Error(tr("El respaldo contiene una organización no válida. Selecciona otro archivo."));
+        throw new Error(tr("El respaldo contiene una biblioteca no válida. Selecciona otro archivo."));
       }
       found.add(entry.id);
       const catalog = root.version >= 3 ? entry.tags : undefined;
@@ -170,18 +172,23 @@ function parseSpaces(spaces, own, catalog) {
           continue;
         }
         const link = { id: sourceId(item?.id), url, title: title || domain(url), ...importedDates({ ...item, createdAt: text(item?.createdAt) || (!own && text(item?.created_at)) || '', dateSource: own ? item?.dateSource : 'original' }), meta: object(item) ? metadata(item, Boolean(catalog)) : undefined };
+        const evidence=own&&restoreEvidence(item?.evidence);
+        if(evidence)link.evidence=evidence;
         if (own && typeof item?.autoTitle === 'boolean') link.autoTitle = item.autoTitle;
         if (own && typeof item?.backgroundColor === 'string' && Object.hasOwn(collectionPalettes, item.backgroundColor)) link.backgroundColor = item.backgroundColor;
         link.tagNames = readableTagNames(link.meta?.tags);
         if (catalog) {
           if (item.tagIds !== undefined && (!Array.isArray(item.tagIds) || item.tagIds.some((id) => !tagsById.has(id)))) {
-            throw new Error(tr("El respaldo contiene un enlace con etiquetas que no pertenecen a su organización."));
+            throw new Error(tr("El respaldo contiene un enlace con etiquetas que no pertenecen a su biblioteca."));
           }
           link.tagNames.push(...(item.tagIds || []).map((id) => tagsById.get(id)));
         }
         if (link.meta?.tagIds?.length || link.meta?.tag_ids?.length) {
           warnings.push({ branch, label: link.title, reason: tr("Se conservan IDs de etiquetas del origen sin un catálogo que permita resolverlos.") });
         }
+        if(own && /^[\w-]{8,100}$/.test(text(item?.quickGroup?.id)) && ['tabs','selection'].includes(item.quickGroup.kind))
+          link.quickGroup={id:text(item.quickGroup.id),kind:item.quickGroup.kind};
+        if (own) mergeReferences(link, item?.references);
         if (own) link.origin = text(item?.origin);
         else link.origin = stableJson([
           space.id || space.name, collection.id || collection.name, link.id || identity(link),
@@ -336,6 +343,7 @@ export function planImport(library, imported) {
         if (duplicate) {
           importedPinMap.set(link.id, duplicate.id);
           mergeTags(duplicate, link.tagNames || []);
+          total.metadata += mergeReferences(duplicate, link.references).length;
           total.duplicates++;
           if(duplicates.length<100)duplicates.push(link.title);
           continue;
@@ -368,7 +376,7 @@ export function planWorkspaceImport(workspace, imported, targetId) {
   const next = { ...workspace, organizations: [...workspace.organizations] };
   const bulk = Boolean(imported.organizations);
   const target = !bulk && findOrganization(workspace, targetId);
-  if (!bulk && !target) throw new Error(tr("Selecciona una organización de destino."));
+  if (!bulk && !target) throw new Error(tr("Selecciona una biblioteca de destino."));
   const sources = bulk ? imported.organizations : [{ id: target.id, name: target.name, contents: imported }];
   const total = { organizations: 0, spaces: 0, collections: 0, links: 0, duplicates: 0, metadata: 0, tags: 0, tagAssignments: 0 };
   const preview = [];

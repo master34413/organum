@@ -18,7 +18,7 @@ export const searchEntries = (organization) => getIndex(organization).entries ||
 function searchableText(index, { link, space, collection }) {
   let haystack = index.texts.get(link);
   if (haystack === undefined) {
-    haystack = foldSearch([link.title, link.url, space.name, collection.name, link.meta?.note, link.meta?.notes,
+    haystack = foldSearch([link.title, link.url, ...(link.references || []).map(r=>r.url), space.name, collection.name, link.meta?.note, link.meta?.notes,
       ...(link.tagIds || []).map((id) => index.tags.get(id))].filter((value) => typeof value === 'string').join(' '));
     index.texts.set(link, haystack);
   }

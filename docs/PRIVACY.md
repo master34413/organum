@@ -1,12 +1,20 @@
 # Privacidad y almacenamiento
 
+En X, «Consultar destinos en t.co» envía a t.co hasta 12 direcciones acortadas pendientes de la bandeja por pulsación. Requiere permiso para ese dominio. El servicio recibe la IP y los códigos consultados. La consulta omite cookies y referente, no sigue redirecciones y está desactivada en ventanas privadas.
+
 Organum guarda organizaciones, espacios, colecciones, etiquetas y enlaces en IndexedDB dentro del perfil del navegador. No requiere cuenta, no utiliza analítica y no sincroniza la biblioteca con GitHub ni con un servidor.
 
 La PWA y la extensión tienen orígenes distintos y bibliotecas independientes. Para migrar, exporta un respaldo JSON desde la PWA e impórtalo desde la nueva pestaña de la extensión. Desinstalar la extensión o borrar sus datos elimina la biblioteca local: exporta respaldos antes.
 
 ## Firefox y Zen · candidato de escritorio
 
-El paquete Gecko guarda la biblioteca en el perfil donde se instala. No transmite la biblioteca, solo solicita iconos y vistas previas externas con permiso. Usa iconos incluidos en la extensión o iniciales. Al completar información con permiso, también puede obtener el icono del mismo sitio. Al guardar una pestaña, si el navegador entrega la imagen del icono, Organum puede conservarla en IndexedDB junto con el origen del sitio. Esta caché local de hasta 512 sitios es independiente de los enlaces, puede persistir tras eliminarlos y queda fuera del respaldo JSON. El permiso opcional para leer títulos y direcciones de pestañas solo se solicita al activar el guardado en lote. Abrir un enlace navega al sitio elegido. Al mover datos entre perfiles usa un respaldo JSON.
+El paquete Gecko guarda la biblioteca en el perfil donde se instala. No transmite la biblioteca, solo solicita iconos y vistas previas externas con permiso. Usa iconos incluidos en la extensión o iniciales. Al completar información con permiso, también puede obtener el icono del mismo sitio. Al guardar una pestaña, si el navegador entrega la imagen del icono, Organum puede conservarla en IndexedDB junto con el origen del sitio. Esta caché local de hasta 512 sitios es independiente de los enlaces, puede persistir tras eliminarlos y queda fuera del respaldo JSON. El permiso opcional para leer títulos y direcciones de pestañas solo se solicita al activar **Guardar pestañas**. Abrir un enlace navega al sitio elegido. Al mover datos entre perfiles usa un respaldo JSON.
+
+## Guardar en lote y Vista gráfica
+
+Al elegir **Guardar en lote** o **Analizar selección**, Organum lee una vez los enlaces y las direcciones visibles de la página o del rango elegido. La revisión usa memoria temporal. No visita los destinos para expandir enlaces cortos ni solicita portadas. Al confirmar, guarda localmente las direcciones elegidas y un título breve cuando está disponible. Un recibo local permite reconocer reintentos mediante una huella de la solicitud, identificadores y recuentos. No contiene la lista de candidatos.
+
+**Conservar origen** está desactivado inicialmente. Si lo activas, revisa las direcciones antes de confirmar. Cada referencia guarda la URL, el tipo y la fecha de captura. Una dirección puede identificar una conversación. Puedes quitar referencias desde **Descubierto en**. Los respaldos JSON incluyen las referencias de los enlaces exportados y las copias anteriores conservan su contenido. La vista gráfica se calcula en tu dispositivo.
 
 ## Importar marcadores
 
@@ -16,7 +24,7 @@ La importación se inicia desde la bienvenida o desde Biblioteca local. Puedes e
 
 **Guardar pestañas:** el permiso opcional `tabs` permite leer URL y título de las pestañas de la ventana elegida para guardarlas en lote. Se solicita al activar la función. No ejecuta scripts ni lee el contenido de esas páginas y puede retirarse desde los ajustes de la extensión.
 
-Durante un guardado en lote se conserva localmente una solicitud con sus URL, títulos y destino para recuperar la operación si se cierra el popup. La copia de recuperación se retira al confirmar el resultado. Los recibos confirmados de IndexedDB se eliminan después de siete días al realizar nuevos guardados; si no se realizan, pueden permanecer hasta la siguiente limpieza. Las solicitudes fallidas o pendientes se conservan para recuperación. Ninguno de estos registros se envía a un servidor ni se incluye en el respaldo JSON de la biblioteca.
+Al usar **Guardar pestañas** se conserva localmente una solicitud con sus URL, títulos y destino para recuperar la operación si se cierra el popup. La copia de recuperación se retira al confirmar el resultado. Los recibos confirmados de IndexedDB se eliminan después de siete días al realizar nuevos guardados; si no se realizan, pueden permanecer hasta la siguiente limpieza. Las solicitudes fallidas o pendientes se conservan para recuperación. Ninguno de estos registros se envía a un servidor ni se incluye en el respaldo JSON de la biblioteca.
 
 | Permiso | Uso |
 | --- | --- |

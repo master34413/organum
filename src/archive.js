@@ -41,13 +41,16 @@ export function restoreItem(org,key,destination){
   parent.splice(destination?parent.length:position,0,item);
   org.archive=org.archive.filter(e=>e.key!==key);
 }
+import { mergeReferences } from './references.js';
 export function importArchive(org,contents){
   if(!Array.isArray(contents.archive))return 0;
   const known=new Set(org.archive?.map(e=>e.key));
   const tagMap=new Map(contents.tags.map(t=>[t.id,org.tags.find(o=>nameKey(o.name)===nameKey(t.name))?.id]));
   const clean=l=>{
     if(!webUrl(l?.url)||typeof l.title!=='string')fail();
-    return {id:newId(),url:webUrl(l.url),title:l.title,createdAt:typeof l.createdAt==='string'?l.createdAt:'',
+    const refs = {};
+    mergeReferences(refs,l.references);
+    return {...refs,id:newId(),url:webUrl(l.url),title:l.title,createdAt:typeof l.createdAt==='string'?l.createdAt:'',
       tagIds:Array.isArray(l.tagIds)?l.tagIds.map(id=>tagMap.get(id)).filter(Boolean):[],
       ...(typeof l.backgroundColor==='string'&&/^[a-z-]+$/.test(l.backgroundColor)?{backgroundColor:l.backgroundColor}:{})};
   };

@@ -1,7 +1,7 @@
 {
   "name": "organum",
   "private": true,
-  "version": "1.21.1",
+  "version": "1.22.7",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -17,7 +17,8 @@
     "test:extension": "node scripts/check-extension.mjs",
     "test:quick-save": "node scripts/check-quick-save.mjs",
     "test:v49": "node scripts/check-v49.mjs",
-    "test:overlay": "node scripts/check-overlay.mjs",
+    "test:overlay": "node scripts/check-dock.mjs",
+    "test:overlay:legacy": "node scripts/check-overlay.mjs",
     "test:action-popup": "node scripts/check-action-popup.mjs",
     "test:organizer": "node scripts/check-organizer.mjs",
     "test:previews": "node scripts/check-extension-previews.mjs",

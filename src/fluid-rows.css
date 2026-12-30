@@ -1,0 +1,61 @@
+#app [data-fluid] {
+  position: relative;
+  isolation: isolate;
+  --fluid-fast: 80ms;
+}
+#app [data-fluid]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  z-index: 1;
+  width: var(--row-width);
+  height: var(--row-height);
+  border-radius: var(--row-radius);
+  transform: var(--row-offset);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  opacity: 1;
+  transition: opacity var(--fluid-fast) ease-out;
+}
+#app [data-fluid="on"]::after {
+  transition:
+    transform var(--fluid-fast) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity var(--fluid-fast) ease-out;
+}
+#app [data-fluid="enter"]::after {
+  opacity: 0;
+}
+#app .collection-detail[data-view="cards"] .link-card-grid[data-fluid]::after {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, var(--focus, #8055dc) 55%, transparent);
+}
+#app .al .results[data-fluid]::after {
+  border-radius: 0;
+}
+#app .al.dragging .results[data-fluid]::after {
+  opacity: 0;
+}
+#app
+  [data-fluid]
+  :is(.card-link-row, .row-entry, .dash-directory a):not([data-tint]):is(
+    :hover,
+    :focus-within
+  ),
+#app
+  .collection-detail[data-view="list"]
+  [data-fluid]
+  .link-card:not([data-tint]):hover {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  #app [data-fluid]::after {
+    transition: none !important;
+  }
+}
+
+#app .rail .navigation[data-fluid]::after{
+ border-radius:9px;
+ background:color-mix(in srgb,var(--sidebar-text,var(--ink)) 7%,transparent);
+}
+#app .rail .navigation[data-fluid] .nav-link:not([aria-current]):hover{background:transparent}

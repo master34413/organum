@@ -29,8 +29,33 @@ try{
     await new Promise((resolve,reject)=>{const r=indexedDB.open('enlaces-local');r.onsuccess=()=>{const db=r.result,t=db.transaction('library','readwrite');t.objectStore('library').put(workspace,'main');t.oncomplete=()=>{db.close();resolve()};t.onabort=()=>reject(t.error)};r.onerror=()=>reject(r.error)});
   },workspace);}
   const read=()=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open('enlaces-local');r.onsuccess=()=>{const db=r.result,t=db.transaction('library'),q=t.objectStore('library').get('main');q.onsuccess=()=>resolve(q.result);t.oncomplete=()=>db.close()};r.onerror=()=>reject(r.error)}));
-  const reload=async count=>{await store(make(count));await page.goto(`${root}/index.html#org/biblioteca-personal/later`);await page.reload();await page.locator('.organizer').waitFor();};
+  const reload=async count=>{await store(make(count));await page.goto(`${root}/index.html#org/biblioteca-personal/later`);await page.reload();await page.locator('.organizer').waitFor();if(count>1)await page.locator('[data-org-action=select-mode]').click();};
   const openMove=async()=>{await page.locator('[data-org-action=move-selected]').click();await page.locator('.organizer-dialog[open]').waitFor();};
+  const fixture=make(10),pending=ensureCaptureInbox(fixture.organizations[0]).collection.links;
+  pending.slice(0,7).forEach((item,i)=>item.quickGroup={kind:i<4?'tabs':'selection',id:i<4?'testgroup01':'testgroup02'});
+  pending[0].url='https://github.com/example/test';
+  await store(fixture);
+  await page.goto(root+'/index.html#org/biblioteca-personal/later');await page.reload();
+  const action=name=>page.locator('[data-org-action="'+name+'"]').click({timeout:4000});
+  await page.locator('.quick-batch').first().waitFor({timeout:5000});
+  await page.screenshot({path:'.tmp/organizer/groups.png'});
+  await action('filters');
+  await page.locator('[data-later=host]').selectOption('github.com',{timeout:3000});
+  await action('apply');
+  assert.equal(await page.locator('.batch-preview>span').count(),1);
+  await action('select-mode');
+  await page.locator('.quick-batch>input').check();
+  await page.locator('.batch-open').click();
+  assert.equal(await page.locator('.quick-items input:checked').count(),1);
+  assert.equal(await page.locator('.quick-items input:disabled').count(),3);
+  await page.locator('.remove-item:enabled').click();
+  await page.locator('.removed-note button').click({timeout:4000});
+  await page.waitForFunction(()=>document.querySelector('.removed-note').hidden,null,{timeout:4000});
+  assert.equal(ensureCaptureInbox((await read()).organizations[0]).collection.links.length,10);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-org-action=remove-filter]').first().click();
+  assert.equal(await page.locator('.quick-batch').count(),2);
+  report.filteredGroupsAndUndo=true;
   await reload(50);
   assert.equal(await page.locator('.organizer-row').count(),10);
   const rail=await page.evaluate(()=>{const rail=document.querySelector('.rail'),r=rail.getBoundingClientRect();return {width:r.width,counts:[...rail.querySelectorAll('.nav-count')].map(n=>getComputedStyle(n).display),icons:[...rail.querySelectorAll('.nav-link>svg')].filter(n=>n.getClientRects().length).map(n=>{const b=n.getBoundingClientRect();return b.left>=r.left&&b.right<=r.right})};});
@@ -82,7 +107,7 @@ try{
   await page.locator('[data-org-action=clear]').click();
 
   await page.locator('.organizer-row [data-action=link-menu]').first().click();
-  assert.deepEqual((await page.locator('#action-menu button').allTextContents()).map(text=>text.trim()),['Mover a colección…','Copiar enlace','Color de fondo','Actualizar vista previa','Desanclar','Editar etiquetas…','Editar enlace…','Archivar enlace','Eliminar enlace…']);
+  assert.deepEqual((await page.locator('#action-menu button').allTextContents()).map(text=>text.trim()),['Mover a colección…','Copiar enlace','Origen','Color de fondo','Actualizar vista previa','Desanclar','Editar etiquetas…','Editar enlace…','Archivar enlace','Eliminar enlace…']);
   await page.locator('#action-menu [data-action=move-pending]').click();await page.locator('.organizer-dialog[open]').waitFor();
   await page.locator('.organizer-dialog [name=organization]').selectOption('work');await page.locator('[name=destination]').first().check();
   assert.match(await page.locator('.organizer-move-note').textContent(),/anclados/);
@@ -91,12 +116,12 @@ try{
   await page.locator('#toast [data-action=undo]').click();await page.waitForFunction(()=>document.querySelector('[data-org-count]').textContent.startsWith('50'));
   // Conflict blocks the complete batch and keeps the dialog for recovery.
   current=await read();current.organizations[0].spaces[0].collections.find(c=>c.id==='paper').links.push({...inbox.links[0],id:'duplicate'});
-  await store(current);await page.reload();await page.locator('.organizer').waitFor();
+  await store(current);await page.reload();await action('select-mode');
   await page.locator('[data-org-select="pending-0"]').check();await page.locator('[data-org-select="pending-1"]').check();await openMove();await page.locator('[name=destination][value=paper]').check();await page.locator('.organizer-dialog [type=submit]').click();
   await page.locator('[data-move-error]:not([hidden])').waitFor();assert.match(await page.locator('[data-move-error]').textContent(),/ningún enlace/);assert.equal((await read()).organizations[0].spaces[0].collections.find(c=>c.sourceKey==='organum:organize-later').links.length,50);await page.keyboard.press('Escape');
 
   await reload(50);await page.locator('[data-org-page]').check();await page.locator('[data-org-action=select-all]').click();assert.match(await page.locator('[data-org-selection-label]').textContent(),/50 seleccionados/);
-  await page.locator('[data-org-query]').fill('Referencia 49');assert.equal(await page.locator('.organizer-row').count(),1);assert.equal(await page.locator('[data-org-action=move-selected]').count(),0);
+  await page.locator('[data-org-query]').fill('Referencia 49');assert.equal(await page.locator('.organizer-row').count(),1);assert.equal(await page.locator('.organizer-selection-actions[inert] [data-org-action=move-selected]').count(),1);
   await page.locator('[data-org-query]').fill('');
   for(const mode of ['light','dark','bruma','lino','grafito','ciruela','marino','slate']){
     await page.evaluate(mode=>document.documentElement.dataset.theme=mode,mode);

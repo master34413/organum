@@ -5,6 +5,8 @@
 
 # Tus enlaces, a una pestaña de distancia
 
+**[1.22.7 · Selecciona el enlace, vuelve al origen](updates/1.22.7/ES.md)**
+
 Guarda pestañas en colecciones y encuentra tus enlaces desde el teclado. Organum es gratis, de código abierto y funciona sin cuenta.
 
 [Instalar en Firefox o Zen](https://addons.mozilla.org/firefox/addon/7787aee87d084975832d/) · [Instalar en Chrome](https://chromewebstore.google.com/detail/organum-%E2%80%94-new-tab-tab-man/bbodkciibchdagaiomlfleeniodbldjj) · [English](README.md)
@@ -13,7 +15,7 @@ Guarda pestañas en colecciones y encuentra tus enlaces desde el teclado. Organu
 
 ## Guardado rápido
 
-Pulsa **Alt + Mayús + O** sobre una página, busca la colección, elígela y confirma con **Guardar**. Para abrir el panel de la extensión usa **Alt + Mayús + S**. Puedes cambiar ambos atajos desde la configuración de extensiones del navegador.
+Pulsa **Alt + Mayús + O** para abrir el dock o **Alt + Mayús + S** para guardar la página actual. Elige una colección y confirma con **Guardar**. Puedes cambiar ambos atajos desde la configuración de extensiones del navegador.
 
 <p align="center"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="media/quick-save.png">
